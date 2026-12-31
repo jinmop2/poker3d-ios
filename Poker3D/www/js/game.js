@@ -162,7 +162,7 @@ function setupPlayers(saved) {
   G.handNo = saved.handNo ? saved.handNo : 0;
   if (saved.stats) Object.assign(G.stats, saved.stats);
 }
-function refreshChips(p) { Chips.setStack(p.stackGroup, p.chips + (p.late || 0)); Chips.setStack(p.betGroup, p.bet + (p.dead || 0) - (p.late || 0)); }      // dead = 빅 블라인드 앤티: 블라인드와 한 더미로 내놓았다가 첫 베팅이 걷힐 때 팟으로 간다
+function refreshChips(p) { Chips.setStack(p.stackGroup, p.chips + (p.late || 0) + (p.held || 0)); Chips.setStack(p.betGroup, p.bet + (p.dead || 0) - (p.late || 0)); }      // dead = 빅 블라인드 앤티: 블라인드와 한 더미로 내놓았다가 첫 베팅이 걷힐 때 팟으로 간다
 
 /* ───────────── 작은 도우미 ───────────── */
 function setText(el, s) { if (el._t === s) return false; el._t = s; el.textContent = s; return true; }
@@ -350,7 +350,7 @@ function updateHUD() {
     dirty = setHTML(hc, shown) || dirty;
     const od = G.odds && !handOver && !p.won ? G.odds.pct[p.seat] : undefined, sd = od === 0 && G.odds.side[p.seat];
     dirty = setHTML(eq, od === undefined ? '' : (sd ? '<small class="s">사이드</small>' + sd : '<small>승률</small>' + od) + '%') || dirty;
-    const hide = p.out && !p.inHand && !p.lane;
+    const hide = p.out && !p.inHand && !p.lane || p.folded && p.inHand && !p.won || !!p.killed;      // 폴드한 사람은 그 판이 끝날 때까지 이름표가 없다. 올인 쇼다운에서 진 패를 걷힌 사람도
     if (t.hidden !== hide) { t.hidden = hide; dirty = true; }
     if (dirty && !hide) { p.tagW = t.offsetWidth; p.tagH = t.offsetHeight; }
   }
@@ -1349,8 +1349,9 @@ function humanAction(p) {
     for (const q of H.live()) if (q !== p) deep = Math.max(deep, q.chips + q.bet);
     turnCtx = { legal: Lg, raise: null, open: false, eff: Math.min(p.chips + p.bet, deep) };
     if (Lg.canRaise) { turnCtx.raise = buildRaise(H, Lg); buildPresets(turnCtx.raise); }
+    const clock = shotClock(Lg);
     G.pending = a => {
-      G.pending = null; turnCtx = null;
+      G.pending = null; turnCtx = null; clock();
       ui.box.classList.remove('typing', 'pad');
       if (document.activeElement === ui.amt) ui.amt.blur();
       myTurnCue(false);
@@ -1361,6 +1362,35 @@ function humanAction(p) {
     if (turnCtx.raise) setRaise(Lg.minTo);
     updateHUD();
   });
+}
+/* 생각할 시간(TDA 의 클락: 25초 + 5초 카운트다운 = 30초). 넘기면 체크할 수 있으면 체크, 아니면 패가 죽는다(폴드).
+ * 손의 일이라 실제 시간으로 센다. 혼자 치는 판에서는 화면을 떠나 있는 동안 멈춘다 */
+const SHOT = 30, COUNT = 5;
+function shotClock(Lg) {
+  let left = SHOT, t = 0, el = ui.shot;
+  if (!el) { el = ui.shot = document.createElement('div'); el.id = 'shot'; el.hidden = true; el.setAttribute('aria-hidden', 'true'); el.innerHTML = '<i></i><b></b>'; ui.hud.appendChild(el); }
+  const show = () => {
+    const on = left <= 15; if (el.hidden === on) el.hidden = !on;
+    if (!on) return;
+    el.firstChild.style.transform = 'scaleX(' + Math.max(0, left / 15) + ')'; el.classList.toggle('hot', left <= COUNT);
+    setText(el.lastChild, left <= COUNT ? String(Math.max(0, left)) : '');
+  };
+  const tick = () => {
+    if (Net.on || !document.hidden && !document.body.dataset.sheet) {      // 혼자 치는 판: 화면을 떠났거나 설정·기록·도움말을 펴 둔 동안에는 멈춘다
+      left--; show();
+      if (left === COUNT) live('남은 시간 ' + COUNT + '초.');
+      if (left <= COUNT && left > 0) { Sfx.play('tick', { gain: 0.5 }); try { if (navigator.vibrate && !P3D.reduced) navigator.vibrate(12); } catch (e) {} }
+      if (left <= 0) {
+        const a = { type: Lg.toCall > 0 ? 'fold' : 'check' };
+        logLine('시간 초과 · ' + (a.type === 'fold' ? '폴드' : '체크'), 'me'); toast('시간 초과 · ' + (a.type === 'fold' ? '폴드' : '체크'));
+        if (G.pending) G.pending(a);
+        return;
+      }
+    }
+    t = setTimeout(tick, 1000);
+  };
+  t = setTimeout(tick, 1000);
+  return () => { clearTimeout(t); el.hidden = true; el.classList.remove('hot'); };
 }
 function holdRepeat(btn, fn) {
   /* 누르고 있으면 되풀이(실제 시간 기준 — 손의 조작이므로 게임 속도와 무관) */
@@ -1576,9 +1606,17 @@ async function giveBack(x) {
   if (Actors.takeBack) await within(Actors.takeBack(p, x.amount), p);
   refreshChips(p); updateHUD();
 }
-async function collect() {
+/* hold = 올인 쇼다운으로 가는 판: 다투는 사람들이 건 칩은 팟으로 걷지 않는다. 각자 제 앞으로 도로 당겨 두고(보드 옆에 패가 깔릴 자리가 빈다),
+ * 승부가 나면 진 사람 칩만 이긴 사람에게 바로 간다(payHeld). p.held = 그렇게 제 앞에 둔 칩. 접은 사람이 낸 칩과 앤티는 여느 때처럼 팟으로 */
+async function collect(hold) {
   const H = G.hand, bettors = G.players.filter(p => p.bet > 0);
-  if (bettors.length) await Dealer.collectBets(bettors, H.pot());
+  const keep = hold && Dealer.direct && Actors.pullBet ? bettors.filter(p => !p.folded) : [];
+  if (keep.length) {
+    await Promise.all(keep.map(p => { const n = p.bet; p.held = (p.held || 0) + n; if (p.dead > 0) return within(Actors.takeBack(p, n), p); return within(Actors.pullBet(p), p); }));      // 앤티가 섞인 더미에서는 베팅만 집어 온다
+    for (const p of keep) if ((p.stackGroup.userData.amount || 0) !== p.chips + (p.late || 0) + p.held) refreshChips(p);      // 끊겼어도 금액은 맞춘다
+  }
+  const rest = keep.length ? bettors.filter(p => !keep.includes(p) || p.dead > 0) : bettors, heldSum = G.players.reduce((a, p) => a + (p.held || 0), 0);
+  if (rest.length) await Dealer.collectBets(rest, H.pot() - heldSum);
   H.endRound();
   for (const p of G.players) { if (!p.folded && !p.allIn) { p.lastAction = ''; p.actKind = ''; } p.dead = p.late = 0; Chips.setStack(p.betGroup, 0); }
   pre = null;                  // 새 카드가 깔리면 미리 선택은 푼다(카드를 보고 다시 고르게 — 새 카드 뒤에 저절로 폴드되는 일이 없도록)
@@ -1731,7 +1769,7 @@ async function clearSoon() {
 async function playHand(fx) {
   G.handNo++;
   await clearTable(); await topUps(); cleared = null;
-  for (const p of G.players) Object.assign(p, { lastAction: '', actKind: '', shown: '', won: false, wonAmt: 0, mucked: false, tabled: false, meshes: [], peeked: [false, false], dead: 0 });
+  for (const p of G.players) Object.assign(p, { lastAction: '', actKind: '', shown: '', won: false, wonAmt: 0, mucked: false, tabled: false, killed: false, held: 0, meshes: [], peeked: [false, false], dead: 0 });
   if (T.on) await tourneySeat();
   if (fx) blindShow(); else blindTick();
   const H = G.hand = new Engine.Hand(G.players, fx ? { fixed: fx, chip: fx.chip, sb: SB, bb: BB } : { dealer: G.dealer, sb: SB, bb: BB, rng: Net.rng, ante: anteNow() });
@@ -1782,7 +1820,7 @@ async function playHand(fx) {
     /* 베팅이 닫혔는데(둘 이상 남고, 더 걸 수 있는 사람이 하나 이하) 깔 카드가 남았다 → 올인 런아웃 */
     const run = !G.revealed && H.live().length > 1 && H.canAct().length <= 1;
     if (run) await Squeeze.exit();
-    await collect();
+    await collect(run);
     if (H.live().length <= 1) break;
     if (run) shown = await openRunout();
     if (Net.guest) await Net.street(H);
@@ -1798,7 +1836,7 @@ async function playHand(fx) {
     P3D.emit('street', { name, n: H.board.length, cards, H });
     if (H.canAct().length >= 2) await bettingRound(); else if (!G.runout) await sleep(800);
   }
-  await collect();
+  await collect(!G.revealed && H.live().length > 1 && H.live().some(p => p.allIn));      // 리버에서 콜된 올인
   await showdown();
 }
 /* 결과를 기록과 화면 읽기 알림에 남긴다. 화면에서는 딜러의 말과 이름표(딴 금액·족보)가 알려 준다 */
@@ -1872,7 +1910,10 @@ async function showdown() {
   else if (brag) { G.revealed = true; await tableHand(names[0], brag); await sleep(200); }      // 칩은 여느 쇼다운처럼 깐 패를 비켜서 온다
   else await sleep(400);
   Actors.tidy(false);
-  await Dealer.award([...pay].map(([seat, amount]) => ({ seat, amount })), G.players, res.contested ? H.live().filter(p => !p.won && !p.mucked) : null);
+  let beaten = res.contested ? H.live().filter(p => !p.won && !p.mucked) : null;
+  if (lanes && beaten && beaten.length) { await Dealer.bury(beaten); for (const p of beaten) p.killed = true; updateHUD(); beaten = []; }      // 올인 쇼다운: 진 패부터 모두 엎어 걷고 이긴 패만 남긴다
+  if (G.players.some(p => p.held > 0)) await payHeld(pay, beaten);
+  else await Dealer.award([...pay].map(([seat, amount]) => ({ seat, amount })), G.players, beaten);
   lookAt(null, true);                                // 칩이 건너가면 시선은 바로 가운데로
   H.settle(res);
   handOver = true; G.runout = false;
@@ -1905,6 +1946,22 @@ async function showdown() {
     } else { await muckHand(me); Actors.takePot(me); }
     updateHUD();
   }
+}
+/* 올인 쇼다운의 정산: 건 칩은 각자 앞에 있다(collect 의 hold). 진 사람은 줄 만큼만 다시 내놓고, 딜러가 그것을 이긴 사람에게 바로 밀어 준다.
+ * 가운데 팟(앞 거리에서 모인 칩과 접은 사람의 칩)은 여느 때처럼. 받을 사람이 여럿이면(나눠 먹기·사이드 팟) 내놓은 칩을 팟으로 모아 몫대로 나눈다 */
+async function payHeld(pay, beaten) {
+  const inn = [], out = []; let C = 0;
+  for (const p of G.players) { const h = p.held || 0, w = pay.get(p.seat) || 0; if (w > h) inn.push({ seat: p.seat, amount: w - h }); else if (h > w) out.push({ p, amount: h - w }); C += w - h; }
+  try {
+    for (const o of out) { o.p.held -= o.amount; o.p.bet = o.amount; }
+    await Promise.all(out.map(o => within(Actors.act(o.p, { type: 'call', amount: o.amount, to: o.amount, allIn: false, pay: true }), o.p)));
+    for (const o of out) refreshChips(o.p);
+    const to = inn.length === 1 ? G.players[inn[0].seat] : null;
+    if (!(to && out.length && await Dealer.direct(out.map(o => o.p), to, G.players)) && out.length) { C += out.reduce((a, o) => a + o.amount, 0); await Dealer.collectBets(out.map(o => o.p), C); }
+    else if (to) inn[0].amount = C;
+    for (const o of out) { o.p.bet = 0; Chips.setStack(o.p.betGroup, 0); }
+    if (C > 0 && inn.length) await Dealer.award(inn, G.players, beaten);
+  } finally { for (const p of G.players) { if (p.held || out.some(o => o.p === p)) { p.held = 0; if (out.some(o => o.p === p)) p.bet = 0; } } }
 }
 /* 내 전적과 복기에 이번 판을 남기고, 크게 잃은 상대는 욱하게 한다 */
 const TEMPER = { lag: 1, station: 0.8, tag: 0.35, nit: 0.5 };
@@ -2458,13 +2515,13 @@ function clockDraw() {
   const c = clockInfo(), ts = T.on ? tStat() : null;
   if (!clockEl) {
     clockEl = document.createElement('button'); clockEl.id = 'clock'; clockEl.type = 'button';
-    clockEl.onclick = () => { if (window.App) App.open('settings', 'game'); };
+    clockEl.onclick = () => { if (window.Struct) Struct.toggle(); else if (window.App) App.open('settings', 'game'); };
     document.getElementById('stats').prepend(clockEl);
   }
   const an = anteNow(), html = '<b>' + fmt(SB) + ' / ' + fmt(BB) + (an ? '<small> (' + fmt(an) + ')</small>' : '') + '</b><span>' + (c.left >= 0 ? '<em>' + (c.left <= 0 ? '다음 판 업' : c.mm) + '</em>' : '') + (ts ? '<u>' + ts.left + '/' + T.entrants + '명 · ' + ts.rank + '위</u>' : '<i>' + (c.left >= 0 ? 'L' + (blind.level + 1) : '고정') + '</i>') + '</span>';
   if (clockEl._h !== html) { clockEl._h = html; clockEl.innerHTML = html; }
   /* 읽어 주는 이름은 초마다 바뀌지 않게 분 단위로 */
-  const al = '블라인드 ' + fmt(SB) + ' / ' + fmt(BB) + (an ? ', 빅 블라인드 앤티 ' + fmt(an) : '') + ', 레벨 ' + (blind.level + 1) + (c.left > 0 ? ', 약 ' + Math.ceil(c.left / 60000) + '분 뒤 ' + fmt(c.nl[0]) + ' / ' + fmt(c.nl[1]) : c.left === 0 ? ', 다음 판부터 오릅니다' : '') + (ts ? ', 남은 ' + ts.left + '명 가운데 ' + ts.rank + '위' : '') + '. 누르면 설정을 엽니다';
+  const al = '블라인드 ' + fmt(SB) + ' / ' + fmt(BB) + (an ? ', 빅 블라인드 앤티 ' + fmt(an) : '') + ', 레벨 ' + (blind.level + 1) + (c.left > 0 ? ', 약 ' + Math.ceil(c.left / 60000) + '분 뒤 ' + fmt(c.nl[0]) + ' / ' + fmt(c.nl[1]) : c.left === 0 ? ', 다음 판부터 오릅니다' : '') + (ts ? ', 남은 ' + ts.left + '명 가운데 ' + ts.rank + '위' : '') + '. 누르면 블라인드 구조를 봅니다';
   if (clockEl._a !== al) { clockEl._a = al; clockEl.setAttribute('aria-label', al); }
   tvDraw(c, ts);
 }
@@ -2532,7 +2589,15 @@ function blindTick() {
   }
   blindShow();
 }
-G.clock = () => { try { blindShow(); clockDraw(); } catch (e) {} };
+/* 블라인드 구조(struct.js 가 그린다): 지금 단계와 앞으로의 단계, 대회면 참가비·인원·상금 */
+G.structure = () => {
+  const c = clockInfo(), st = c.st, rows = [], from = Math.max(0, blind.level - 2), tour = isTourney() || T.on;
+  for (let i = from; i < Math.max(12, blind.level + 9); i++) { const l = levelAt(i); rows.push({ lv: i + 1, sb: l[0], bb: l[1], ante: tour && !Net.on ? l[1] : 0, now: i === blind.level }); if (!st.min) break; }
+  const ts = T.on ? tStat() : null;
+  return { name: st.name, min: st.min, left: c.left, mm: c.mm, rows, start: plain() ? START_CHIPS : 0, friend: !!(window.Net && Net.on),
+    tour: tour ? { fee: FEE, entrants: T.entrants, tables: Math.ceil(T.entrants / seats.length), left: ts ? ts.left : 0, rank: ts ? ts.rank : 0, avg: ts ? ts.avg : 0, pool: T.entrants * FEE, prizes: T.prizes.map((p, i) => [i + 1, p, G.prize(i + 1)]) } : null };
+};
+G.clock = () => { try { blindShow(); clockDraw(); if (window.Struct) Struct.tick(); } catch (e) {} };
 setInterval(G.clock, 500);
 let asked = false;                                                  // 그만둬도 되는지 이미 물어본 바꾸기
 G.setOpt = (k, v) => {

@@ -935,16 +935,16 @@ function carryBack(st, b, g, B, free) {
     const a = far; return animate(Math.max(1, 0.6 * (END() - a)), e => to(a + (END() - a) * e)).then(landAll);
   }).then(done, done));
 }
-const betOf = p => p.bet + (p.dead || 0) - (p.late || 0), stackOf = p => p.chips + (p.late || 0);      // late = 앤티를 먼저 내는 동안 아직 스택에 있는 빅 블라인드      // 베팅 더미에 놓인 칩: 베팅 + 빅 블라인드 앤티
+const betOf = p => p.bet + (p.dead || 0) - (p.late || 0), stackOf = p => p.chips + (p.late || 0) + (p.held || 0);      // late = 앤티를 먼저 내는 동안 아직 스택에 있는 빅 블라인드      // 베팅 더미에 놓인 칩: 베팅 + 빅 블라인드 앤티
 const pushG = u => u * u * (6 - 8 * u + 3 * u * u), pushV = u => 12 * u * (1 - u) * (1 - u);      // Chips 의 밀기 곡선(위치·속도)
 function actChips(st, r) {
   const p = st.p, m = st.man, g = p.stackGroup, b = p.betGroup, amount = r.amount || 0, q = quiet() || !allowed(st) || amount < 5;
   betHome(b); betClear(st);
   st.way = [g.position, b.position];
   const plan = chipPlan(g, amount), dist = Math.hypot(b.position.x - g.position.x, b.position.z - g.position.z);
-  const flung = r.toss && st.self && plan.n <= Auto.TOSS, kind = flung ? 'grab' : r.allIn && plan.n >= 4 ? 'shove' : plan.n > 36 ? 'push' : 'grab';      // flung = 튕겨서 냈다: 던진다(auto.js)
+  const flung = r.toss && st.self && plan.n <= Auto.TOSS, kind = flung ? 'grab' : r.allIn && plan.n >= 4 ? 'shove' : plan.n > 36 || r.pay && plan.n >= 4 ? 'push' : 'grab';      // flung = 튕겨서 냈다: 던진다(auto.js)
   const pushy = kind === 'shove' || kind === 'push';
-  if (r.type !== 'blind') notice(st.seat, r.allIn ? st.s.eye : b.position, r.allIn ? 2600 : 1300, r.allIn ? 1.5 : 0.8);
+  if (r.type !== 'blind' && !r.pay) notice(st.seat, r.allIn ? st.s.eye : b.position, r.allIn ? 2600 : 1300, r.allIn ? 1.5 : 0.8);      // pay = 올인 쇼다운에서 진 칩을 내놓는다(game.js 의 payHeld): 베팅이 아니다
   let done;
   if (q) {
     /* 몸짓 없이: 한 번에 옮긴다(금액·칩 구성은 아래와 같다) */
@@ -1823,6 +1823,28 @@ function slideBet(p, x, z) {
     st.fig.rest('R', 460);
   }).then(() => { if (far < 1) return P3D.tween(g, { x, z }, 200 * (1 - far)).then(() => { g.updateMatrixWorld(); flow(); }); });
 }
+/* 올인 쇼다운으로 갈 때: 건 칩 더미를 통째로 제 칩 자리로 도로 끌어다 붙인다 — 손바닥을 더미 위에 얹고 당긴다(낱개로 집어 오지 않는다).
+ * 보드 옆에 패가 깔릴 자리가 비고, 승부가 나면 진 사람 것만 다시 나간다(game.js 의 payHeld). betGroup → 0, stackGroup + 그만큼 */
+function pullBet(p) {
+  const st = ST[p.seat], g = p.stackGroup, b = p.betGroup, n = b.userData.amount || 0; if (!(n > 0)) return Promise.resolve();
+  const S = (g.userData.amount || 0) + n, fin = () => { if (b.userData.amount) Chips.setStack(b, 0); if ((g.userData.amount || 0) !== S) Chips.setStack(g, S); betHome(b); if (st && Chips.loose(g)) st.tidyT = 0; };
+  if (!st || quiet()) { Chips.setStack(b, 0); Chips.setStack(g, S); betHome(b); return Promise.resolve(); }
+  const x0 = b.position.x, z0 = b.position.z, dx = g.position.x - x0, dz = g.position.z - z0, L = Math.hypot(dx, dz) || 1;
+  const k = Math.max(0, 1 - (Chips.count(g) ? Chips.footprint(g) + Chips.footprint(b) + 0.012 : 0) / L), x = x0 + dx * k, z = z0 + dz * k, D = L * k;
+  if (!b.userData.home0) b.userData.home0 = b.position.clone();
+  const join = () => Chips.sweep(b, g, S, 140, { pull: 0, loose: true }).catch(() => {}).then(fin);
+  if (!allowed(st) || Chips.busy(b) || D < 0.01) return P3D.tween(b, { x, z }, 320).then(join);
+  const fw = dirOf(st.s, 1, 0), top = Chips.topOf(b, V()).y, ms = clamp(320 + 700 * D, 360, 680), flow = Chips.flow(b), base = V(x0, top + 0.008, z0).addScaledVector(fw, -TIP * 0.55);
+  const at_ = e => { b.position.set(x0 + dx * k * e, b.position.y, z0 + dz * k * e); b.updateMatrixWorld(); flow(); }, u = V(dx * k, 0, dz * k);
+  let far = 0; st.busy++;
+  return run(st, async c => {
+    gaze(st, b.position, 800);
+    await reach(c, 'R', base, 300 * Math.sqrt(st.man.pace), { grip: 'flat', dir: fw, lift: 0.03 });
+    sfx('chipPush', b.position, { ms, vol: 0.5 });
+    await drive(c, 'R', (t, out) => { const e = clamp(t / ms, 0, 1); far = e * e * (3 - 2 * e); at_(far); out.copy(base).addScaledVector(u, far); return t < ms; }, 0);
+    st.fig.rest('R', 460);
+  }).catch(() => {}).then(() => { st.busy--; return far < 1 ? P3D.tween(b, { x, z }, 200 * (1 - far)).then(() => { b.updateMatrixWorld(); flow(); }) : null; }).then(join);
+}
 /* 받은 칩을 두 손으로 모아 가지런히 한다 */
 async function squareScript(k, one) {
   const st = k.st, f = st.fig, s = st.s, g = st.p.stackGroup;
@@ -2136,7 +2158,7 @@ const Actors = window.Actors = {
   /* 칩을 통째로 새로 놓기 직전(새 게임·테이블 바꾸기): 하던 정리를 그만두고 쥐고 있던 지난 칩은 없앤다 */
   renew() { for (const st of ST) if (st) { st.wide = false; st.gave = null; if (Grip.toss(st.fig) || st.script && !st.gone && !st.out) halt(st); } },
   peek, showCards, pushIn, buttonArm, passButton, takeButton, slideBet, react, still(p) { mayTidy = false; const st = ST[p.seat]; if (st) { st.gave = null; st.wide = false; return run(st, async () => {}); } }, takePot, gave(p) { return ST[p.seat] && ST[p.seat].gave; },
-  canGive, tidy(on) { mayTidy = !!on; for (const st of ST) if (st) { if (!on) st.gave = null; else if (!st.gave) st.tidyT = 150 + 250 * Math.random(); } }, takeBack, setOut, leave, recast, foldPose, shownPose,
+  canGive, pullBet, tidy(on) { mayTidy = !!on; for (const st of ST) if (st) { if (!on) st.gave = null; else if (!st.gave) st.tidyT = 150 + 250 * Math.random(); } }, takeBack, setOut, leave, recast, foldPose, shownPose,
   runout(seat) { const st = ST[seat]; return !!(st && st.runout); },
   /* 화면이 어두운 동안(빈자리에 사람이 와 앉을 때): 흐트러져 있던 딴 칩을 가지런한 더미로. 정리하던 손은 쥔 것을 내려놓고 쉰다 */
   async neaten() {

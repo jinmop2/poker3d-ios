@@ -16,7 +16,7 @@
  *   Dealer.collectBets(bettors, potTotal) → Promise    각자의 betGroup 칩을 팟으로 모은다. 끝나면 팟 더미 = potTotal
  *   Dealer.pullUnused(boardCards, idx) → Promise       승부가 난 뒤: 이긴 족보에 안 쓰인 보드 카드(순번 배열 idx)를 딜러가 손끝으로 짚어 자기 쪽으로
  *        PULL 만큼 당겨 뺀다. 쓰인 카드는 제자리에 남아 이긴 다섯 장이 한눈에 보인다
- *   Dealer.award(payouts, players) → Promise           payouts = [{seat, amount}] 만큼 팟에서 각자의 stackGroup 으로 밀어 준다
+ *   Dealer.award(payouts, players[, dead]) → Promise   payouts = [{seat, amount}] 만큼 팟에서 각자의 stackGroup 으로 밀어 준다.  Dealer.bury(dead) = 올인 쇼다운에서 진 패를 먼저 다 걷는다.  Dealer.direct(payers, to, players) = 진 사람들이 내놓은 칩을 이긴 사람에게 바로 민다
  *   Dealer.cleanup(players, boardCards) → Promise      판이 끝난 뒤 테이블 위 카드를 전부 걷어 덱에 합친다(배열은 부르는 즉시 비움)
  *   Dealer.sell(player, n) → Promise                   판 사이에 칩을 다시 산 사람에게: 트레이에서 n 어치를 꺼내 그 사람 앞까지 밀어 준다. 끝나면 stackGroup 이 n 만큼 늘어 있다
  *   Dealer.say(text, ms)                  딜러의 말(말풍선)
@@ -1698,6 +1698,7 @@ function owed(ps) { let a = null, b = 0; for (const p of ps) if (!a || p.total >
 /* 마지막 사람이 정했다: 그 사람 것만 빼고 먼저 걷기 시작한다 */
 function beginCollect(p, r) {
   const H = window.Game && Game.hand; if (!H || H.toAct >= 0 || betJob || plain() || H.live().length < 2) return;
+  if (H.board.length >= 5 ? H.live().some(q => q.allIn) : H.canAct().length <= 1) return;      // 올인 쇼다운으로 간다: 다투는 칩은 걷지 않는다(game.js 의 collect 가 접은 사람 것만 걷게 한다)
   if (p.isHuman && seats[p.seat].stack.z < -0.25) return;      // 딜러 바로 옆에 앉은 내가 칩을 내는(패를 미는) 동안에는 기다린다: 눈앞에서 두 팔이 포개진다
   const back = owed(seen), due = []; if (r.type === 'call' || r.type === 'raise') due.push(p); if (back && back !== due[0]) due.push(back);
   const l = seen.filter(q => q.bet > 0 && !due.includes(q) && q.betGroup.userData.amount > 0); if (!l.length) return;
@@ -2392,6 +2393,37 @@ const Dealer = window.Dealer = {
     }
   },
   /* dead = 진 패를 깔아 둔 사람들: 팟이 갈 길을 막는 패는 먼저 걷는다 */
+  /* 올인 쇼다운에서 진 패들: 길을 막든 아니든 먼저 다 엎어 걷는다(이긴 패만 남는다) */
+  async bury(dead) { await Promise.all(dead.map(p => this.muck(p))); if (!plain()) await handsFree(); },
+  /* 진 사람들이 다시 내놓은 칩(betGroup)을 팟을 거치지 않고 이긴 사람 to 앞으로 바로 민다(올인 쇼다운). 몸짓 없이 하는 때에는 false — 부른 쪽이 팟으로 걷어서 준다 */
+  async direct(payers, to, players) {
+    if (plain()) return false;
+    const tk = claim(), temps = [], pot = spots.pot; busy++; seen = players;
+    try {
+      await handsFree(); actH.L++; actH.R++;
+      try {
+        await stubDrop(100); let first = true;
+        for (const p of payers.slice().sort((a, b) => Math.hypot(b.betGroup.position.x - pot.x, b.betGroup.position.z - pot.z) - Math.hypot(a.betGroup.position.x - pot.x, a.betGroup.position.z - pot.z))) {
+          const b = p.betGroup; for (let i = 0; i < 40 && (Chips.busy(b) || !(Chips.footprint(b) > 0)); i++) await sleep(25);
+          const n = b.userData.amount || 0; if (!(n > 0)) continue;
+          const x0 = b.position.x, z0 = b.position.z, ok = (x, z) => tipOK(WH, x, z) || tipOK(SH, x, z);
+          if (!ok(x0, z0)) {                           // 손이 닿지 않는 데: 낸 사람이 닿는 데까지 밀어 준다(베팅을 걷을 때와 같다 — bring)
+            let k = 0.05; while (k < 0.7 && !ok(lerp(x0, pot.x, k), lerp(z0, pot.z, k))) k += 0.05;
+            const x = lerp(x0, pot.x, k), z = lerp(z0, pot.z, k); if (!b.userData.home0) b.userData.home0 = b.position.clone();
+            await (window.Actors && Actors.slideBet && Actors.slideBet(p, x, z) || tween(b, { x, z }, HS(300))).catch(() => {});
+          }
+          const g = Chips.makePile(v1.set(b.position.x, TOP, b.position.z), 0, { kind: 'pot' }); temps.push(g);
+          await Chips.transfer(b, g, 0, n, { amount: n, ms: 1, style: 'slide', sound: false });
+          if (b.userData.home0) { b.position.copy(b.userData.home0); delete b.userData.home0; b.updateMatrixWorld(); }
+          const way = pushWay(g, to), w = { seat: to.seat, amount: n };
+          try { await deliver(handSide(way.side), g, to, w, first, way); }
+          finally { if (!w.paid) Chips.setStack(to.stackGroup, (to.stackGroup.userData.amount || 0) + n); }
+          first = false;
+        }
+      } finally { actH.L--; actH.R--; }
+      return true;
+    } finally { busy--; for (const g of temps) { unfollow(g); Chips.dispose(g); } if (tk === job) relook(); }
+  },
   async award(payouts, players, dead) {
     let tk = claim(), way = null; busy++;
     seen = players;

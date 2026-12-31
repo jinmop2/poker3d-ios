@@ -72,7 +72,8 @@ function shade() {
  * 기준 눈 E0 에서 앞(-z)을 보고 홀더를 HOLD 만큼 앞·아래에 든 자세 */
 const FAR = 60, E0 = V(0, 1.6, FAR), HOLD = V(0, -0.38, -0.44), UP = V(0, 1, 0), ZERO = V(0, 0, 0);
 /* 홀더의 양 끝을 앞뒤로 집는다: 엄지가 내 쪽 벽, 손가락이 저쪽 벽에 닿는다(값은 grip.js 의 ENDS) */
-for (const [name, k] of [['rack', 'c'], ['rackOpen', 'o']]) { const a = Grip.grasp(Grip.ENDS, 'R')[k], f = [0, 1, 2, 3]; People.POSES[name] = { f: f.map(i => [a[i * 4], a[i * 4 + 1], a[i * 4 + 2]]), spread: f.map(i => a[i * 4 + 3]), thumb: Array.from(a.slice(16)), tilt: 0.08, fwd: 0.066 }; }
+for (const [name, k] of [['rack', 'c'], ['rackOpen', 'o']]) { const a = Grip.grasp(Grip.ENDS, 'R')[k], f = [0, 1, 2, 3]; const m = [0, 1, 2].map(j => (a[j] + a[4 + j] + a[8 + j]) / 3);      // 네 손가락을 한 모양으로 모아 굽힌다: 손가락마다 따로 맞추면 부챗살처럼 벌어져 손이 갈라져 보인다
+  People.POSES[name] = { f: f.map(i => [m[0] + (i === 3 ? 0.06 : 0), m[1] - (i === 3 ? 0.08 : 0), m[2]]), spread: f.map(() => 0), thumb: Array.from(a.slice(16)), tilt: 0.08, fwd: 0.066 }; }
 if (People.refreshPoses) People.refreshPoses();
 const relP = {}, relQ = {};                                         // 홀더(주인 쪽 +z)에서 본 손목 자리와 손 방향
 for (const h of ['L', 'R']) { const g = Grip.grasp(Grip.ENDS, h); relQ[h] = g.q; relP[h] = g.p.setY(g.p.y + Chips.TUBE_Y); }
@@ -316,8 +317,8 @@ function makeFig() {
   if (fig) return;
   fig = People.create({ role: 'dealer', position: w(0, -(TB + 0.17), 0), facing: RY, table: Object.assign({ flat: TB - 0.49, lip: -0.49 }, AT), look: { cast: 'mina', build: 'f', hairStyle: 'bob' } });
   fig.setRise({ up: 0.02, fwd: 0.05, side: 0.12, lean: 0.8 });
-  for (const h of ['L', 'R']) fig.setRest(h, w(h === 'L' ? 0.1 : -0.1, -0.36), { yaw: h === 'L' ? -1.1 : 1.1 });
-  /* 처음 보일 때 이미 손을 얹고 있게: 쉬는 자리에 바로 놓고, 몸의 스프링이 가라앉을 때까지 미리 풀어 둔다 */
+  for (const h of ['L', 'R']) fig.setRest(h, w(h === 'L' ? 0.1 : -0.1, -0.56, TOP - 0.13), { yaw: h === 'L' ? -0.7 : 0.7 });      // 쉬는 손은 카운터 아래에(몸 앞에 모아 내린다)
+  /* 처음 보일 때 이미 손을 내리고 있게: 쉬는 자리에 바로 놓고, 몸의 스프링이 가라앉을 때까지 미리 풀어 둔다 */
   for (const h of ['L', 'R']) { const a = fig._dbg.arms[h]; a.G.copy(a.custom.G); a.yawFix = a.custom.yaw; fig.rest(h, 1); }
   const t = performance.now(); for (let i = 0; i < 45; i++) fig.update(16, t); fig.group.visible = false;
 }
