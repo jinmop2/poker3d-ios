@@ -37,12 +37,24 @@ jobs:
           plutil -replace DATABASE_URL -string "$FB_DATABASE_URL" Poker3D/Firebase.plist
           plutil -replace CLIENT_ID -string "$FB_CLIENT_ID" Poker3D/Firebase.plist
 
+      - name: 넣은 값 확인
+        if: env.ASC_KEY_ID != ''
+        continue-on-error: true
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          source .github/scripts/env.sh
+          KEY="$RUNNER_TEMP/check.p8"; trap 'rm -f "$KEY"' EXIT
+          python3 .github/scripts/key.py "$KEY"
+          python3 .github/scripts/check.py "$KEY"
+
       # 키가 있으면 서명까지 해서 묶는다(Apple 로그인 권한이 들어간다). 그게 안 되면 서명 없이 묶고 다음 단계에서 서명한다
       - name: 빌드
         env:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
           set -o pipefail
+          source .github/scripts/env.sh
           ARCHIVE="$RUNNER_TEMP/Poker3D.xcarchive"
           build() {
             xcodebuild archive -project Poker3D.xcodeproj -scheme Poker3D -configuration Release \
@@ -65,6 +77,7 @@ jobs:
         env:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
+          source .github/scripts/env.sh
           KEY="$RUNNER_TEMP/key.p8"; trap 'rm -f "$KEY"' EXIT
           python3 .github/scripts/key.py "$KEY"
           cat > "$RUNNER_TEMP/export.plist" <<PLIST
