@@ -1607,10 +1607,10 @@ async function giveBack(x) {
   refreshChips(p); updateHUD();
 }
 /* hold = 올인 쇼다운으로 가는 판: 다투는 사람들이 건 칩은 팟으로 걷지 않는다. 각자 제 앞으로 도로 당겨 두고(보드 옆에 패가 깔릴 자리가 빈다),
- * 승부가 나면 진 사람 칩만 이긴 사람에게 바로 간다(payHeld). p.held = 그렇게 제 앞에 둔 칩. 접은 사람이 낸 칩과 앤티는 여느 때처럼 팟으로 */
+ * 승부가 나면 진 사람 칩만 가운데로 모아 이긴 사람에게 민다(payHeld). p.held = 그렇게 제 앞에 둔 칩. 접은 사람이 낸 칩과 앤티는 여느 때처럼 팟으로 */
 async function collect(hold) {
   const H = G.hand, bettors = G.players.filter(p => p.bet > 0);
-  const keep = hold && Dealer.direct && Actors.pullBet ? bettors.filter(p => !p.folded) : [];
+  const keep = hold && Dealer.bury && Actors.pullBet ? bettors.filter(p => !p.folded) : [];
   if (keep.length) {
     await Promise.all(keep.map(p => { const n = p.bet; p.held = (p.held || 0) + n; if (p.dead > 0) return within(Actors.takeBack(p, n), p); return within(Actors.pullBet(p), p); }));      // 앤티가 섞인 더미에서는 베팅만 집어 온다
     for (const p of keep) if ((p.stackGroup.userData.amount || 0) !== p.chips + (p.late || 0) + p.held) refreshChips(p);      // 끊겼어도 금액은 맞춘다
@@ -1911,8 +1911,10 @@ async function showdown() {
   else await sleep(400);
   Actors.tidy(false);
   let beaten = res.contested ? H.live().filter(p => !p.won && !p.mucked) : null;
-  if (lanes && beaten && beaten.length) { await Dealer.bury(beaten); for (const p of beaten) p.killed = true; updateHUD(); beaten = []; }      // 올인 쇼다운: 진 패부터 모두 엎어 걷고 이긴 패만 남긴다
-  if (G.players.some(p => p.held > 0)) await payHeld(pay, beaten);
+  let bury = null;
+  if (lanes && beaten && beaten.length) { const dead = beaten; bury = Dealer.bury(dead).then(() => { for (const p of dead) p.killed = true; updateHUD(); }); beaten = []; }      // 올인 쇼다운: 진 사람이 제 패를 엎고(이긴 패만 남는다) 그 손으로 곧장 칩을 민다 — 기다리지 않는다
+  if (G.players.some(p => p.held > 0)) { await sleep(bury ? 420 : 0); await payHeld(pay, beaten); await bury; }
+  else if (bury) { await bury; await Dealer.award([...pay].map(([seat, amount]) => ({ seat, amount })), G.players, beaten); }
   else await Dealer.award([...pay].map(([seat, amount]) => ({ seat, amount })), G.players, beaten);
   lookAt(null, true);                                // 칩이 건너가면 시선은 바로 가운데로
   H.settle(res);
@@ -1956,9 +1958,7 @@ async function payHeld(pay, beaten) {
     for (const o of out) { o.p.held -= o.amount; o.p.bet = o.amount; }
     await Promise.all(out.map(o => within(Actors.act(o.p, { type: 'call', amount: o.amount, to: o.amount, allIn: false, pay: true }), o.p)));
     for (const o of out) refreshChips(o.p);
-    const to = inn.length === 1 ? G.players[inn[0].seat] : null;
-    if (!(to && out.length && await Dealer.direct(out.map(o => o.p), to, G.players)) && out.length) { C += out.reduce((a, o) => a + o.amount, 0); await Dealer.collectBets(out.map(o => o.p), C); }
-    else if (to) inn[0].amount = C;
+    if (out.length) { C += out.reduce((a, o) => a + o.amount, 0); await Dealer.collectBets(out.map(o => o.p), C); }      // 진 칩만 가운데로 모아 한 번에 민다(자리마다 따로 건네면 여럿이 올인한 판이 한없이 길어진다). 이긴 사람 칩은 제 앞에 그대로
     for (const o of out) { o.p.bet = 0; Chips.setStack(o.p.betGroup, 0); }
     if (C > 0 && inn.length) await Dealer.award(inn, G.players, beaten);
   } finally { for (const p of G.players) { if (p.held || out.some(o => o.p === p)) { p.held = 0; if (out.some(o => o.p === p)) p.bet = 0; } } }

@@ -1295,6 +1295,32 @@ function pushIn(p, cards, min, soft, snug, way) {                            // 
   return all;
 }
 
+/* 올인 쇼다운에서 졌다: 보드 옆에 깔아 둔 제 패를 제 손으로 집어 그 자리에 엎어 놓는다(카드가 혼자 날아가지 않는다). 몸짓 없이 하는 때에는 null */
+function turnDown(p, cards) {
+  const st = ST[p.seat]; cards = cards.filter(valid);
+  if (!st || quiet() || !allowed(st) || !cards.length) return null;
+  const s = st.s, c = midOf(cards); let ux = c.x - s.edge.x, uz = c.z - s.edge.z; const L = Math.hypot(ux, uz) || 1, u = V(ux / L, 0, uz / L);
+  halt(st, true); clearGuard(st);
+  const _e = new T.Euler(0, 0, 0, 'YXZ');
+  const jobs = cards.map((m, i) => { _e.setFromQuaternion(m.quaternion, 'YXZ'); return cardJob(st, m, { x: m.position.x - u.x * 0.012, y: TOP + 0.0012 + i * 0.0008, z: m.position.z - u.z * 0.012, rx: PI / 2, ry: _e.y, s: m.scale.x }); });
+  const lat = (c.x - s.edge.x) * s.tan.x + (c.z - s.edge.z) * s.tan.z, on = up(c, 0.006), hand = freeHand(st, lat > 0 ? 'R' : 'L', on, u, 0.02), dir = handDir(st, hand, on, u);
+  run(st, async k => {
+    for (const j of jobs) j.k = k;
+    { const o = hand === 'R' ? 'L' : 'R'; if (st.fig.isBusy(o)) st.fig.rest(o, 380); }
+    gaze(st, on, 800); if (!st.self) overOwn(st, true);
+    await reach(k, hand, on, 300, { grip: 'flat', dir, lift: overChips(st, hand, on) });
+    for (const j of jobs) grab(j, k, hand);
+    sfx('cardSlide', c, { vol: 0.5 });
+    const go = st.fig.reach(hand, on.clone().addScaledVector(u, -0.03).setY(on.y + 0.03), 150, { grip: 'flat', dir, lift: 0 });
+    await wait(k, 110);
+    jobs.forEach(j => release(j, { maxT: 230 }));
+    await go; if (!live(k)) throw CANCEL;
+    await wait(k, 90);
+    st.fig.rest(hand, 400);
+  });
+  return Promise.all(jobs.map(j => j.done));
+}
+
 /* 팟을 받았다(내 자리): 깔아 둔 패부터 딜러 쪽으로 밀어 내놓고 그 손으로 곧장 딴 칩을 쓸어 온다. 남의 패가 다 걷히기를 기다리지 않는다(resume) */
 function takePot(p) {
   const st = ST[p.seat]; if (!st || !st.self || quiet()) return;
@@ -2157,7 +2183,7 @@ const Actors = window.Actors = {
   },
   /* 칩을 통째로 새로 놓기 직전(새 게임·테이블 바꾸기): 하던 정리를 그만두고 쥐고 있던 지난 칩은 없앤다 */
   renew() { for (const st of ST) if (st) { st.wide = false; st.gave = null; if (Grip.toss(st.fig) || st.script && !st.gone && !st.out) halt(st); } },
-  peek, showCards, pushIn, buttonArm, passButton, takeButton, slideBet, react, still(p) { mayTidy = false; const st = ST[p.seat]; if (st) { st.gave = null; st.wide = false; return run(st, async () => {}); } }, takePot, gave(p) { return ST[p.seat] && ST[p.seat].gave; },
+  peek, showCards, pushIn, turnDown, buttonArm, passButton, takeButton, slideBet, react, still(p) { mayTidy = false; const st = ST[p.seat]; if (st) { st.gave = null; st.wide = false; return run(st, async () => {}); } }, takePot, gave(p) { return ST[p.seat] && ST[p.seat].gave; },
   canGive, pullBet, tidy(on) { mayTidy = !!on; for (const st of ST) if (st) { if (!on) st.gave = null; else if (!st.gave) st.tidyT = 150 + 250 * Math.random(); } }, takeBack, setOut, leave, recast, foldPose, shownPose,
   runout(seat) { const st = ST[seat]; return !!(st && st.runout); },
   /* 화면이 어두운 동안(빈자리에 사람이 와 앉을 때): 흐트러져 있던 딴 칩을 가지런한 더미로. 정리하던 손은 쥔 것을 내려놓고 쉰다 */
