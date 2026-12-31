@@ -59,6 +59,15 @@ for b in builds:
     print('빌드', b['attributes'].get('version'), b['attributes'].get('processingState'), '외부:', d.get('externalBuildState'), '내부:', d.get('internalBuildState'))
 print('공개 키(이걸로 잠근 것만 이 작업이 푼다):'); print(run(['openssl', 'pkey', '-in', KEY, '-pubout']).decode())
 
+# 번들 ID 를 이 저장소의 reply.pem(작업하는 쪽 공개 키)으로 잠가서 찍는다: 기록에는 잠긴 글만 남는다
+REPLY = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'reply.pem')
+if os.path.exists(REPLY):
+    with tempfile.TemporaryDirectory() as t:
+        run(['openssl', 'ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', t + '/e.key'])
+        epk = run(['openssl', 'pkey', '-in', t + '/e.key', '-pubout']).decode()
+        k = hashlib.sha256(run(['openssl', 'pkeyutl', '-derive', '-inkey', t + '/e.key', '-peerkey', REPLY])).hexdigest(); iv = os.urandom(16).hex()
+        ct = run(['openssl', 'enc', '-aes-256-cbc', '-K', k, '-iv', iv], json.dumps({'bundle': env['BUNDLE_ID'], 'team': os.environ.get('TEAM_ID', '').strip()}).encode())
+    print('REPLY ' + base64.b64encode(json.dumps({'epk': epk, 'iv': iv, 'ct': base64.b64encode(ct).decode()}).encode()).decode())
 if not env['BLOB']: sys.exit(0)
 # ── 잠긴 부탁 풀기: {epk: 임시 공개 키, iv, ct}  →  ECDH → SHA-256 → AES-256-CBC
 box = json.loads(base64.b64decode(env['BLOB']))
