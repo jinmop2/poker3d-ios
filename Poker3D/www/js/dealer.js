@@ -16,7 +16,7 @@
  *   Dealer.collectBets(bettors, potTotal) → Promise    각자의 betGroup 칩을 팟으로 모은다. 끝나면 팟 더미 = potTotal
  *   Dealer.pullUnused(boardCards, idx) → Promise       승부가 난 뒤: 이긴 족보에 안 쓰인 보드 카드(순번 배열 idx)를 딜러가 손끝으로 짚어 자기 쪽으로
  *        PULL 만큼 당겨 뺀다. 쓰인 카드는 제자리에 남아 이긴 다섯 장이 한눈에 보인다
- *   Dealer.award(payouts, players[, dead]) → Promise   payouts = [{seat, amount}] 만큼 팟에서 각자의 stackGroup 으로 밀어 준다.  Dealer.bury(dead) = 올인 쇼다운에서 진 패를 주인이 제 손으로 엎어 놓게 한다.
+ *   Dealer.award(payouts, players[, dead]) → Promise   payouts = [{seat, amount}] 만큼 팟에서 각자의 stackGroup 으로 밀어 준다.  Dealer.bury(dead) = 올인 쇼다운에서 진 패를 딜러가 그 자리에서 엎는다(걷는 것은 판을 치울 때).
  *   Dealer.cleanup(players, boardCards) → Promise      판이 끝난 뒤 테이블 위 카드를 전부 걷어 덱에 합친다(배열은 부르는 즉시 비움)
  *   Dealer.sell(player, n) → Promise                   판 사이에 칩을 다시 산 사람에게: 트레이에서 n 어치를 꺼내 그 사람 앞까지 밀어 준다. 끝나면 stackGroup 이 n 만큼 늘어 있다
  *   Dealer.say(text, ms)                  딜러의 말(말풍선)
@@ -1004,6 +1004,27 @@ async function squareSide(h, list) {
       Sfx.play('cardSlap', { pos: cs[0].position, ms: 16, amt: 0.12, vol: 0.4 });
     }
   } finally { using[h]--; unbrace(h); if (h === SH && moreCards()) stubUp(); else restH(h, 320); }
+}
+/* 올인 쇼다운이 끝나고 진 패: 딜러가 제 쪽 손으로 두 장의 가까운 변을 함께 집어 그 자리에서 엎는다(걷는 것은 판을 치울 때). 먼 줄부터.
+ * list = [{ cs 두 장 }, …] */
+async function flipSide(h, list) {
+  const pitch = overTall(), mid = cs => { let x = 0, z = 0; for (const c of cs) { x += c.position.x - Math.sin(c.rotation.y) * CH / 2 * c.scale.x; z += c.position.z - Math.cos(c.rotation.y) * CH / 2 * c.scale.x; } return [x / cs.length, z / cs.length + 0.006]; };
+  list.sort((a, b) => b.cs[0].position.z - a.cs[0].position.z); using[h]++;
+  try {
+    if (h === SH) await stubDrop(90);
+    for (let i = 0; i < list.length; i++) {
+      const cs = list[i].cs.filter(c => !c.userData.disposed); if (!cs.length) continue;
+      const p = mid(cs), UP = 0.034;
+      const ok = await touchTip(h, p[0], p[1], 0, NIP_Y, i ? 200 : 270, { grip: 'pick', lift: Math.max(i ? 0.03 : 0.045, overPot(h, v1.set(p[0], TOP + NIP_Y, p[1])) || 0), pitch });
+      Sfx.play('cardSlide', { pos: cs[0].position, ms: 110, vol: 0.5 });
+      const pose = (c, k, y, rx) => ({ x: c.position.x, y, z: c.position.z, rx, ry: c.rotation.y, rz: 0, s: c.scale.x });
+      if (ok) fig.reach(h, v1.set(p[0], TOP + NIP_Y + UP, p[1]), 120, { grip: 'pick', lift: 0, pitch });
+      await Promise.all(cs.map((c, k) => tween(c, pose(c, k, TOP + UP, (c.rotation.x + HALF) / 2), 120, { ease: P3D.easeOut })));      // 집어 들며 반쯤 세우고
+      if (ok) fig.reach(h, v1.set(p[0], TOP + NIP_Y, p[1]), 110, { grip: 'pick', lift: 0, pitch });
+      await Promise.all(cs.map((c, k) => tween(c, pose(c, k, TOP + 0.0012 + k * 0.0008, HALF), 110, { ease: P3D.easeOut })));      // 엎어 놓는다
+      Sfx.play('cardSlap', { pos: cs[0].position, ms: 16, amt: 0.2, vol: 0.5 });
+    }
+  } finally { using[h]--; unbrace(h); if (h === SH && moreCards()) stubUp(); else restH(h, 300); }
 }
 /* 4. 턴·리버: 번 카드를 놓자마자 윗장을 세워 들어 멈추지 않고 바로 깐다(올인이어도 뜸 들이지 않는다) */
 async function streetFull(id, slot, boardCards, cards, D, np, BS) {
@@ -2394,10 +2415,17 @@ const Dealer = window.Dealer = {
   },
   /* dead = 진 패를 깔아 둔 사람들: 팟이 갈 길을 막는 패는 먼저 걷는다 */
   /* 올인 쇼다운에서 진 패들: 길을 막든 아니든 먼저 다 엎어 걷는다(이긴 패만 남는다) */
-  /* 올인 쇼다운에서 진 패: 주인이 제 손으로 그 자리에 엎어 놓는다(판을 치울 때 딜러가 걷는다). 손이 닿지 않는 패를 여기서 먹으로 보내면 카드가 혼자 날아간다 */
+  /* 올인 쇼다운에서 진 패: 딜러가 보드 옆에 놓인 그 자리에서 엎는다(걷는 것은 판을 치울 때). 두 손이 저마다 제 쪽 줄을 맡는다 */
   async bury(dead) {
-    await Promise.all(dead.map(p => { const cs = p.meshes.filter(m => m && !m.userData.disposed && mucked.indexOf(m) < 0), t = cs.length && !plain() && window.Actors && Actors.turnDown && Actors.turnDown(p, cs); return t ? upTo(t, 3000) : null; }));
-    for (const p of dead) for (const m of p.meshes) if (m && !m.userData.disposed && mucked.indexOf(m) < 0 && plain()) m.rotation.x = HALF;
+    const hs = dead.map(p => ({ cs: p.meshes.filter(m => m && !m.userData.disposed && mucked.indexOf(m) < 0) })).filter(h => h.cs.length); if (!hs.length) return;
+    claim(); busy++;
+    try {
+      if (!plain()) {
+        await handsFree(); actH.L++; actH.R++; fig.lookAt(spots.board(2));
+        const on = sg => hs.filter(h => { const x = h.cs.reduce((a, c) => a + c.position.x, 0) / h.cs.length; return Math.abs(x) < 0.05 ? sg === (WH === handSide(1) ? 1 : -1) : x * sg > 0; });
+        try { await upTo(Promise.all([1, -1].map(sg => { const l = on(sg); return l.length ? flipSide(handSide(sg), l) : null; })), 6000); } finally { actH.L--; actH.R--; }
+      }
+    } finally { busy--; for (const h of hs) h.cs.forEach((c, k) => { if (!c.userData.disposed) { c.rotation.x = HALF; c.rotation.z = 0; c.position.y = TOP + 0.0012 + k * 0.0008; } }); }
   },
   async award(payouts, players, dead) {
     let tk = claim(), way = null; busy++;

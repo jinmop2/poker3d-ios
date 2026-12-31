@@ -1929,8 +1929,8 @@ async function showdown() {
   Actors.tidy(false);
   let beaten = res.contested ? H.live().filter(p => !p.won && !p.mucked) : null;
   let bury = null;
-  if (lanes && beaten && beaten.length) { const dead = beaten; bury = Dealer.bury(dead).then(() => { for (const p of dead) p.killed = true; updateHUD(); }); beaten = []; }      // 올인 쇼다운: 진 사람이 제 패를 엎고(이긴 패만 남는다) 그 손으로 곧장 칩을 민다 — 기다리지 않는다
-  if (G.players.some(p => p.held > 0)) { await sleep(bury ? 420 : 0); await payHeld(pay, beaten); await bury; }
+  if (lanes && beaten && beaten.length) { const dead = beaten; bury = Dealer.bury(dead).then(() => { for (const p of dead) p.killed = true; updateHUD(); }); beaten = []; }      // 올인 쇼다운: 딜러가 진 패를 엎는다(이긴 패만 남는다)
+  if (G.players.some(p => p.held > 0)) { await bury; await payHeld(pay, beaten); }      // 딜러가 진 패를 엎은 손으로 칩을 걷는다(같은 손이라 차례로)
   else if (bury) { await bury; await Dealer.award([...pay].map(([seat, amount]) => ({ seat, amount })), G.players, beaten); }
   else await Dealer.award([...pay].map(([seat, amount]) => ({ seat, amount })), G.players, beaten);
   lookAt(null, true);                                // 칩이 건너가면 시선은 바로 가운데로
