@@ -26,7 +26,7 @@
         ".read": "auth != null && $code.matches(/^[a-z0-9]{6,12}$/)",
         "$chan": {
           "$peer": {
-            ".write": "auth != null && $code.matches(/^[a-z0-9]{6,12}$/) && $chan.matches(/^(lobby|g[a-z0-9]{4,20})$/) && (($peer.beginsWith(auth.uid + '_') && $peer.length <= auth.uid.length + 9) || (!newData.exists() && data.child('at').val() < now - 600000))",
+            ".write": "auth != null && $code.matches(/^[a-z0-9]{6,12}$/) && $chan.matches(/^(lobby|home|g[a-z0-9]{4,20})$/) && (($peer.beginsWith(auth.uid + '_') && $peer.length <= auth.uid.length + 9) || (!newData.exists() && data.child('at').val() < now - 600000))",
             ".validate": "newData.hasChildren(['s', 'at'])",
             "s": {
               ".validate": "newData.isString() && newData.val().length < 8000"

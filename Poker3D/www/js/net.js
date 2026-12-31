@@ -85,6 +85,7 @@ let lobby = null, open = null, tried = null;         // lobby: 방 목록이 오
 /* 온라인(아이폰 앱, cloud.js): 같은 코드를 넣은 사람끼리 방 목록을 본다. 켜면 가까이·페이지의 길(base) 대신 그 코드의 길을 쓰고, 끄면 돌아온다 */
 let base = null, net = null;                         // net = 지금 쓰는 온라인 길(Cloud.hub 의 결과)
 const cloud = () => window.Cloud && Cloud.on ? Cloud : null;
+const fr = () => window.Friends && Friends.on && cloud() ? Friends : null;      // 친구 목록(아이폰 앱의 온라인에서만)
 async function online(code) {
   if (S || Net.busy || !cloud()) return false;
   if (net && net.code === code) return true;
@@ -145,6 +146,7 @@ function publish() {
   if (!S || !S.chan) return;
   const base = { v: 1, nm: myName(), pk: b64(myKeys().publicKey), z: document.hidden ? 1 : 0 };      // z: 화면을 꺼 두었다(판이 멈춰 있다)
   if (S.hurry) base.f = S.hurry;                                 // f: '빨리 넘기기'를 누른 판
+  if (net && fr()) base.fc = Friends.code;                       // fc: 내 친구 코드(온라인 방에서만)
   if (S.role === 'host') {
     const now = Date.now(); let low = S.seq;
     for (const p of guests()) {
@@ -182,7 +184,7 @@ function listen() {
     const r = S.pace[p.peer] = S.pace[p.peer] || { n: 6, at: now }; r.n = Math.min(6, r.n + (now - r.at) / 1000); r.at = now; if (r.n < 1) continue; r.n--;
     const x = line(m[1]); if (x) P3D.emit('chat', { id, name: nick(p), text: x });
   }
-  const who = l.map(p => p.s.pk + nick(p)).sort().join(); if (who !== S.crowd) { S.crowd = who; P3D.emit('party', { on: true }); }
+  const who = l.map(p => p.s.pk + nick(p)).sort().join(); if (who !== S.crowd) { S.crowd = who; P3D.emit('party', { on: true }); if (fr()) Friends.met(l.map(p => ({ c: p.s.fc, n: nick(p) }))); }
 }
 /* 방장은 처음 본 사람으로 정해 둔다. 연결이 끊겼다 이어져 번호가 바뀌면 같은 열쇠를 가졌고 서명이 맞는 사람으로 잇는다(열쇠만 베껴 적은 줄은 방장이 못 된다).
  * 새로고침한 방장의 옛 번호가 목록에 한동안 남아 있을 수 있다: 같은 열쇠가 둘이면 소식 번호가 앞선 쪽이 지금 방장이다(다시 열 때 1000 을 건너뛴다) */
@@ -462,7 +464,7 @@ const Net = window.Net = {
     for (const p of G().players) if (p.net === 'peer') { const left = 12000 - (Date.now() - t0); if (left > 0) await hear(p.peer, m => m.t === 'd' && m.h === no, left); }
   },
   /* 나간 뒤: 혼자 치던 자리로 되돌린다 */
-  async restore() { const s = solo; S = null; note = ''; try { if (s) { await G()._net.load(s); G().toast('내 테이블'); } } finally { solo = null; } draw(); G().updateHUD(); },
+  async restore() { const s = solo; S = null; note = ''; if (net) offline(); try { if (s) { await G()._net.load(s); G().toast('내 테이블'); } } finally { solo = null; } draw(); G().updateHUD(); },
   /* 친구 테이블에서는 방장만, 또는 아무도 바꿀 수 없는 설정. true = 막았다 */
   block(k, v) {
     if (!S || want || S.ended) return false;
@@ -480,6 +482,7 @@ const Net = window.Net = {
   },
   mates: () => Net.on && !S.ended ? mates().map(p => ({ id: p.s.pk.slice(0, 60), name: nick(p), old: !Array.isArray(p.s.tk) })) : [],      // old: 채팅을 모르는 옛 버전으로 들어온 사람
   leave(why) { if (S) { if (want) { const s = S; S = null; want = null; store.set(RM, ''); s.chan.leave(); if (lobby) lobby.set({ host: null }); draw(); } else finish(why || 'left'); } },
+  join(code) { if (/^\d{6,8}$/.test(code) && !S && !Net.busy) { if (el.name && el.name.value) store.set(NM, clean(el.name.value)); joinCode(code); } },
   panel, connect, back, _dbg: { get S() { return S; }, get lobby() { return lobby; } },
 };
 /* 치는 동안 화면이 저절로 꺼지지 않게(되는 기기에서만) */
@@ -526,13 +529,14 @@ function build() {
   const hd = mk('header'), x = btn('', 'x', () => panel(false)); x.setAttribute('aria-label', '닫기'); hd.append(mk('h2', '', '친구랑 하기'), x);
   const body = mk('div', 'body'), row = mk('div', 'row'), lb = mk('label', 'lb', '내 이름'); lb.htmlFor = 'partyName';
   el.name = mk('input'); el.name.id = 'partyName'; el.name.type = 'text'; el.name.maxLength = 8; el.name.autocomplete = 'off'; el.name.placeholder = '8자까지'; el.name.value = store.get(NM) || '';
-  el.name.onchange = () => { el.name.value = el.name.value ? clean(el.name.value) : ''; store.set(NM, el.name.value); if (S) { publish(); advertise(); } };
+  el.name.onchange = () => { el.name.value = el.name.value ? clean(el.name.value) : ''; store.set(NM, el.name.value); if (S) { publish(); advertise(); } if (fr()) Friends.rename(); };
+  if (window.Friends) Friends.change(() => { el.key = ''; draw(); });
   el.name.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') el.name.blur(); });
   row.append(lb, el.name); el.main = mk('div'); el.msg = mk('p', 'info'); el.msg.setAttribute('role', 'status');
   body.append(row, el.main, el.msg); box.append(hd, body); document.body.appendChild(box);
   document.addEventListener('pointerdown', e => { if (!box.hidden && !box.contains(e.target) && !$('gameMenu').contains(e.target)) panel(false); }, true);
 }
-function panel(on) { if (!box) build(); box.hidden = on === false; if (on !== false) { el.key = ''; el.fail = false; if (!net) connect(); draw(); } }
+function panel(on) { if (!box) build(); box.hidden = on === false; if (fr()) Friends.watch(on !== false); if (on !== false) { el.key = ''; el.fail = false; if (!net) connect(); draw(); } }
 /* 카드를 쥐고 있으면 한 번 더 눌러야 폴드하고 옮긴다(다른 게임으로 갈 때와 같다). id = 어느 단추인가 */
 let sure = '', sureT = 0;
 function move(id, f) {
@@ -541,18 +545,19 @@ function move(id, f) {
 }
 function draw() {
   const on = !!S && !S.ended; if (document.body.classList.contains('party') !== on) { document.body.classList.toggle('party', on); awake(); }
+  if (fr()) Friends.room(on && net ? net.code : '');
   if (!box || box.hidden) return;
   const rooms = lobby ? lobby.list().map(p => p.s && p.s.host).filter(h => h && /^[a-z0-9]{4,20}$/.test(h.ep) && int(h.n, 2, 9) && int(h.c, 1, 9)) : [];
   const who = S && S.role === 'host' ? guests().map(p => clean(p.s.nm)) : [], h = S && S.role === 'guest' ? hostPeer() : null;
-  const key = JSON.stringify([!!lobby, !!tried, el.fail, S && S.role, S && S.ended, want, S && S.bots, rooms, who, h && h.s.nm, note, Net.busy, sure, net && net.code, !!cloud()]); if (key === el.key) return;
-  if (el.code && document.activeElement === el.code) return;      // 코드를 적는 중에는 다시 그리지 않는다(자판이 내려간다)
+  const key = JSON.stringify([!!lobby, !!tried, el.fail, S && S.role, S && S.ended, want, S && S.bots, rooms, who, h && h.s.nm, note, Net.busy, sure, net && net.code, !!cloud(), fr() && Friends.rev, el.edit]); if (key === el.key) return;
+  if ((el.code && document.activeElement === el.code) || (el.fcode && document.activeElement === el.fcode)) return;      // 코드를 적는 중에는 다시 그리지 않는다(자판이 내려간다)
   el.key = key;
   el.main.textContent = '';
   const line = (t, s, b) => { const r = mk('div', 'row'), l = mk('span', 'lb', t); if (s) l.appendChild(mk('small', '', s)); r.appendChild(l); if (b) r.appendChild(b); el.main.appendChild(r); };
   if (S && !S.ended) {
     if (S.role === 'host') {
       line('내가 연 방', who.length ? '함께: ' + who.join(', ') : '친구 없음');
-      if (net) codeLine();
+      if (net) codeLine(btn('보내기', 'btn', () => Cloud.share('일인칭 3D 포커 · 방 코드 ' + net.code + (fr() ? ' · 내 친구 코드 ' + Friends.show(Friends.code) : ''))));
       const sw = btn('', 'sw', () => { S.bots = !S.bots; draw(); }); sw.setAttribute('role', 'switch'); sw.setAttribute('aria-checked', S.bots); sw.setAttribute('aria-label', '빈자리를 봇으로 채우기');
       line('빈자리를 봇으로 채우기', who.length ? '다음 판부터' : '', sw);
     } else line(h ? clean(h.s.nm) + '의 방' : '연결하는 중', want ? '이번 판 끝나고' : '');
@@ -561,21 +566,53 @@ function draw() {
       clearTimeout(sureT); if (who.length && sure !== 'bye') { sure = 'bye'; sureT = setTimeout(() => { sure = ''; draw(); }, 5000); return draw(); }
       sure = ''; Net.leave(); panel(false);
     }));
+    if (net) friendRows(true);
     el.msg.textContent = sure === 'bye' ? '친구 판도 함께 끝남' : note || '시작 2,000칩 · 차례 45초 · 내 칩은 그대로';
     return;
   }
-  if (!lobby && cloud()) { onlineRows(); el.msg.textContent = note || '코드를 친구에게 알려 주기'; return; }
+  if (!lobby && cloud()) { onlineRows(); friendRows(false); el.msg.textContent = note || '코드를 친구에게 알려 주기'; return; }
   if (!lobby) {
     const no = () => { if (!lobby) el.msg.textContent = '연결 안 됨 · claude.ai 로그인 필요'; };
     el.msg.textContent = '연결하는 중'; clearTimeout(el.t); if (el.fail) no(); else el.t = setTimeout(no, 15000);
     return;
   }
+  const app = !net && !!cloud();                            // 아이폰 앱: 온라인과 친구를 먼저, 가까이(인터넷 없이)는 그 아래
+  if (app) { onlineRows(); friendRows(false); el.main.appendChild(mk('h3', 'sub', '가까이 · 인터넷 없이')); }
   for (const r of rooms) line(clean(r.nm) + '의 방', r.c + '명 · ' + r.n + '인 테이블', btn(sure === r.ep ? '폴드하고 참가' : '참가', 'btn next', () => move(r.ep, () => start('guest', r.ep))));
   if (net) codeLine(btn('나가기', 'btn', offline));
-  if (!rooms.length) line(net ? '이 코드에 열린 방 없음' : '열린 방 없음');
-  el.main.appendChild(btn(sure === 'new' ? '폴드하고 방 만들기' : '방 만들기', rooms.length ? 'btn' : 'btn next', () => move('new', () => start('host', rid()))));
-  if (!net && cloud()) onlineRows();
-  el.msg.textContent = sure ? '한 번 더 누르면 폴드' : note || (net ? '친구에게 코드 알려 주기' : Net.way === 'near' ? '가까이: 와이파이 또는 블루투스 켜기' : '친구에게 이 페이지 공유');
+  if (!rooms.length) line(net ? '이 코드에 열린 방 없음' : app ? '가까이에 열린 방 없음' : '열린 방 없음');
+  el.main.appendChild(btn(sure === 'new' ? '폴드하고 방 만들기' : app ? '가까이 방 만들기' : '방 만들기', rooms.length || app ? 'btn' : 'btn next', () => move('new', () => start('host', rid()))));
+  if (net && cloud()) friendRows(false);
+  el.msg.textContent = sure ? '한 번 더 누르면 폴드' : note || (net ? '친구에게 코드 알려 주기' : app ? '멀리 있는 친구는 온라인 방 · 옆에 있으면 가까이' : Net.way === 'near' ? '가까이: 와이파이 또는 블루투스 켜기' : '친구에게 이 페이지 공유');
+}
+/* 친구: 온 초대 → 친구 목록(접속 · 방 · 초대/참가) → 나를 추가한 사람 · 같이 친 사람 → 내 코드와 코드로 추가. inRoom = 내가 온라인 방에 있다 */
+function friendRows(inRoom) {
+  const F = fr(); if (!F) return;
+  const row = (t, s, b, cls) => { const r = mk('div', 'row' + (cls ? ' ' + cls : '')), l = mk('span', 'lb', t); if (s) l.appendChild(mk('small', '', s)); r.appendChild(l); if (b) r.appendChild(b); el.main.appendChild(r); return r; };
+  const hostNew = async c => { if (await online(Cloud.newCode())) { await start('host', rid()); draw(); F.invite(c); } };
+  if (!inRoom) for (const i of F.invites) row(i.n + '의 초대', '', btn(sure === 'v' + i.rc ? '폴드하고 참가' : '참가', 'btn next', () => move('v' + i.rc, () => joinCode(i.rc))), 'fr');
+  const l = F.list;
+  if (l.length) el.main.appendChild(mk('h3', 'sub', '친구'));
+  for (const f of l) {
+    let b = null;
+    if (el.edit) b = btn('삭제', 'btn', () => F.remove(f.c));
+    else if (inRoom) b = f.rc === net.code ? null : f.on ? btn(f.sent ? '초대함' : '초대', 'btn', () => F.invite(f.c)) : null;
+    else if (f.rc) b = btn(sure === 'j' + f.c ? '폴드하고 참가' : '참가', 'btn next', () => move('j' + f.c, () => joinCode(f.rc)));
+    else if (f.on) b = btn(sure === 'i' + f.c ? '폴드하고 초대' : '초대', 'btn', () => move('i' + f.c, () => hostNew(f.c)));
+    row(f.n, inRoom && f.rc === net.code ? '같은 방' : f.rc ? '방에 있음' : f.on ? '접속 중' : '꺼짐', b, 'fr' + (f.on ? ' on' : ''));
+  }
+  for (const a of F.asks) row(a.n, '나를 친구로 추가함', btn('추가', 'btn', () => F.add(a.c, a.n)), 'fr');
+  for (const a of F.recent) row(a.n, '같이 친 사람', btn('친구 추가', 'btn', () => F.add(a.c, a.n)), 'fr');
+  if (inRoom && !el.more) { el.main.appendChild(btn('친구 추가 · 내 코드', 'btn', () => { el.more = true; el.key = ''; draw(); })); return; }
+  el.main.appendChild(mk('h3', 'sub', '친구 추가'));
+  row('내 코드 ', '', btn('보내기', 'btn', () => Cloud.share('일인칭 3D 포커 · 내 친구 코드 ' + F.show(F.code))), 'code fc').firstChild.appendChild(mk('b', '', F.show(F.code)));
+  if (!el.fcode) {
+    el.fcode = mk('input', 'code'); el.fcode.type = 'text'; el.fcode.maxLength = 40; el.fcode.autocomplete = 'off'; el.fcode.autocapitalize = 'characters'; el.fcode.spellcheck = false; el.fcode.placeholder = '친구 코드'; el.fcode.setAttribute('aria-label', '친구 코드');
+    el.fcode.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') el.fcode.blur(); });
+  }
+  const r = mk('div', 'row'); r.append(el.fcode, btn('친구 추가', 'btn', () => { const c = F.parse(el.fcode.value) || el.fcode.value.toLowerCase().replace(/[^a-z0-9]/g, ''); const why = F.add(c); note = why || '친구 추가됨'; if (!why) el.fcode.value = ''; el.key = ''; draw(); note = ''; }));
+  el.main.appendChild(r);
+  if (l.length) el.main.appendChild(btn(el.edit ? '관리 끝' : '친구 관리', 'btn', () => { el.edit = !el.edit; el.key = ''; draw(); }));
 }
 /* 온라인: 지금 코드 한 줄, 그리고 아직 온라인이 아닐 때의 '코드로 참가 · 온라인 방 만들기' */
 function codeLine(b) { const r = mk('div', 'row code'), l = mk('span', 'lb', '온라인 코드 '); l.appendChild(mk('b', '', net.code)); r.appendChild(l); if (b) r.appendChild(b); el.main.appendChild(r); }
@@ -586,7 +623,7 @@ function onlineRows() {
     el.code.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') el.code.blur(); });
   }
   const r = mk('div', 'row'); r.append(el.code, btn(sure === 'code' ? '폴드하고 참가' : '코드로 참가', 'btn', () => { const c = el.code.value; if (!/^\d{6,8}$/.test(c)) { note = '코드 8자리'; el.key = ''; return draw(); } move('code', () => joinCode(c)); }));
+  el.main.appendChild(btn(sure === 'onew' ? '폴드하고 방 만들기' : '온라인 방 만들기', 'btn next', () => move('onew', async () => { if (await online(Cloud.newCode())) start('host', rid()); })));
   el.main.appendChild(r);
-  el.main.appendChild(btn(sure === 'onew' ? '폴드하고 방 만들기' : '온라인 방 만들기', 'btn', () => move('onew', async () => { if (await online(Cloud.newCode())) start('host', rid()); })));
 }
 })();

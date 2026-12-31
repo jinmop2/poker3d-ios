@@ -614,6 +614,14 @@ body.blook #scene.zoomable{cursor:zoom-out}
 #party .info{color:var(--muted);font-size:13px;line-height:1.5;margin:10px 0 4px}
 #party input.code{width:132px;letter-spacing:.1em;text-align:center;font-variant-numeric:tabular-nums}
 #party .code b{color:var(--brass);font-size:19px;letter-spacing:.14em;font-variant-numeric:tabular-nums}
+#party .code.fc b{font-size:17px;letter-spacing:.06em;white-space:nowrap}
+#party h3.sub{margin:14px 0 2px;font-size:13px;font-weight:700;color:var(--muted);letter-spacing:.04em}
+#party .row.fr .lb::before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;background:rgba(255,255,255,.18);vertical-align:1px}
+#party .row.fr.on .lb::before{background:#57c27a}
+#invite{position:fixed;z-index:60;left:50%;top:calc(env(safe-area-inset-top,0px) + 58px);transform:translateX(-50%);display:flex;align-items:center;gap:8px;max-width:calc(100vw - 24px);padding:8px 8px 8px 16px;border:1px solid var(--line2);border-radius:14px;background:rgba(20,17,14,.94);color:var(--ivory);font-size:15px;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+#invite[hidden]{display:none}
+#invite span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#invite .btn{flex:none;min-height:38px;padding:0 14px}
 /* 회원 가입 신청서: 카운터에서 내미는 종이 한 장(크림색 종이, 겹줄 테두리, 조항, 서명란, 붉은 도장) */
 #member{position:fixed;z-index:6;top:calc(var(--topH) + 6px);left:50%;transform:translateX(-50%);width:min(336px,calc(100% - 24px));max-height:calc(100% - var(--topH) - 16px - var(--sb));overflow:auto;overscroll-behavior:contain;
   padding:20px 22px 14px;color:#2a2118;font-family:var(--display);border-radius:3px;
@@ -1054,6 +1062,7 @@ body.reduced *,body.reduced *::before,body.reduced *::after{animation:none!impor
 <script src="js/review.js"></script>
 <script src="js/nacl.js"></script>
 <script src="js/cloud.js"></script>
+<script src="js/friends.js"></script>
 <script src="js/net.js"></script>
 <script src="js/game.js"></script>
 <div id="bjVeil" aria-hidden="true"></div>

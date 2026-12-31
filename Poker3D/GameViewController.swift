@@ -41,6 +41,7 @@ final class GameViewController: UIViewController {
         config.userContentController.add(handler, name: "near")
         config.userContentController.add(handler, name: "auth")
         config.userContentController.add(handler, name: "http")
+        config.userContentController.add(handler, name: "share")
 
         web = WKWebView(frame: view.bounds, configuration: config)
         web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -76,6 +77,13 @@ final class GameViewController: UIViewController {
             if cmd == "send", let text = body["text"] as? String { nearby.send(text) }
         case "auth", "http":
             account.handle(message.name, message.body)
+        case "share":                                                // 방 코드·친구 코드를 다른 앱(메시지, 카카오톡 등)으로 보낸다
+            guard let text = message.body as? String, !text.isEmpty, text.count <= 300, presentedViewController == nil else { return }
+            let sheet = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+            sheet.popoverPresentationController?.sourceView = view
+            sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 0, height: 0)
+            sheet.popoverPresentationController?.permittedArrowDirections = []
+            present(sheet, animated: true)
         default:
             break
         }

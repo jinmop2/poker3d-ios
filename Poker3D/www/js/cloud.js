@@ -8,6 +8,7 @@
  *   Cloud.user → null | { uid, kind: 'guest' | 'apple' | 'google' }      Cloud.signIn(kind) → '' | 오류 글      Cloud.signOut()      Cloud.remove() → 계정과 자료 삭제
  *   Cloud.push() 지금 지갑·전적·닉네임을 계정에 적는다(로그인한 계정만). 다른 기기에서 친 것이 더 새것이면 그것을 받아 온다(아래 '여러 기기')
  *   Cloud.watch(f)  계정 상태가 바뀔 때마다 f()
+ *   Cloud.post(code, chan, o|null) 남의 길에 한 줄 적기·지우기      Cloud.peek(code, chan) → [{ peer, s }] | null 한 번 읽기      Cloud.share(글) 공유 창(friends.js 가 쓴다)
  *
  * 온라인 방: Cloud.hub(코드) → 길(name → { me, set, list, on, leave }) | null.  net.js 의 '상태 한 장' 길과 같은 모양이다.
  *   /r/{코드}/{길}/{내 계정_기기} = { s: 상태(JSON 글), at: 서버 시각 }. 한 줄기(EventSource)로 코드 아래 전부를 듣고, 안 되면 1.2초마다 읽는다.
@@ -115,7 +116,8 @@ async function push() {
   if (!A || A.kind === 'guest' || pending) return;
   const cash = worth(); if (cash < 0) return;
   let stats = null; try { stats = window.Stats ? Stats.state() : null; } catch (e) { /* 전적 없이 */ }
-  const n = (store.get(NM) || '').slice(0, 16), d = JSON.stringify({ cash, stats }); if (d.length > 19000 || n + d === wrote) return;
+  let fr; try { fr = window.Friends ? Friends.state() : undefined; } catch (e) { /* 친구 없이 */ }
+  const n = (store.get(NM) || '').slice(0, 16), d = JSON.stringify({ cash, stats, fr }); if (d.length > 19000 || n + d === wrote) return;
   const who = A, t = await token(); if (!t || A !== who || pending) return;
   const r = await req('PUT', dbUrl('u/' + who.uid, t), { n, d, at: NOW });
   if (r.ok && A === who) { wrote = n + d; if (r.json && typeof r.json.at === 'number') store.set(SK, JSON.stringify({ uid: who.uid, at: r.json.at })); }
@@ -124,7 +126,7 @@ async function pull() {
   saved = null; pending = null; const who = A; if (!who || who.kind === 'guest') return;
   const t = await token(); if (!t) return;
   const r = await req('GET', dbUrl('u/' + who.uid, t)); if (!r.ok || !r.json || A !== who) return;
-  try { const o = JSON.parse(r.json.d); if (Number.isFinite(+o.cash) && +o.cash >= 0) saved = { cash: Math.round(+o.cash), stats: o.stats || null, n: typeof r.json.n === 'string' ? r.json.n : '', at: +r.json.at || 0 }; } catch (e) { /* 망가진 자료는 없는 셈 */ }
+  try { const o = JSON.parse(r.json.d); if (Number.isFinite(+o.cash) && +o.cash >= 0) saved = { cash: Math.round(+o.cash), stats: o.stats || null, fr: o.fr || null, n: typeof r.json.n === 'string' ? r.json.n : '', at: +r.json.at || 0 }; } catch (e) { /* 망가진 자료는 없는 셈 */ }
   if (saved && saved.at > synced()) { pending = saved; adopt(); }
 }
 function adopt() {
@@ -134,6 +136,7 @@ function adopt() {
   Wallet.adopt(p.cash);
   if (p.stats) { store.set('p3d.stats', JSON.stringify(p.stats)); try { Stats.load(); } catch (e) { /* 전적은 그대로 */ } }
   if (p.n && !store.get(NM)) store.set(NM, p.n);
+  if (p.fr && window.Friends) { try { Friends.adopt(p.fr); } catch (e) { /* 친구는 그대로 */ } }
   store.set(SK, JSON.stringify({ uid: A.uid, at: p.at })); wrote = ''; keep();
   try { g.toast('계정 지갑 ' + g.fmt(p.cash)); } catch (e) { /* 알림 없이 */ }
   return true;
@@ -145,6 +148,29 @@ if (CF) {
 }
 
 /* ───────────── 온라인 방 ───────────── */
+let skew = 0, noteId = '';                                          // skew: 서버 시각 − 내 시각(줄기를 한 번 열면 안다)
+/* 친구: 남의 길에 줄기를 열지 않고 한 줄만 적거나(o = null 이면 지운다) 한 번 읽는다. 적은 줄은 13초쯤 살아 있으므로 더 두려면 다시 적는다 */
+async function post(code, chan, o) {
+  if (!CF || !/^[a-z0-9]{6,12}$/.test(code) || !/^[a-z]{1,12}$/.test(chan) || !await guest()) return false;
+  const t = await token(); if (!t) return false; if (!noteId.startsWith(A.uid + '_')) noteId = A.uid + '_' + rand(4);
+  const u = dbUrl('r/' + code + '/' + chan + '/' + noteId, t), r = o ? await req('PUT', u, { s: JSON.stringify(o), at: NOW }) : await req('DELETE', u);
+  return r.ok;
+}
+async function peek(code, chan) {
+  if (!CF || !/^[a-z0-9]{6,12}$/.test(code) || !/^[a-z]{1,12}$/.test(chan) || !await guest()) return null;
+  const t = await token(), r = t ? await req('GET', dbUrl('r/' + code + '/' + chan, t)) : null; if (!r || !r.ok) return null;
+  const out = [], m = r.json && typeof r.json === 'object' ? r.json : {};
+  for (const p in m) { const v = m[p]; if (!v || typeof v.s !== 'string' || typeof v.at !== 'number' || Date.now() + skew - v.at > 15000) continue; try { const o = JSON.parse(v.s); if (o && typeof o === 'object') out.push({ peer: p, s: o }); } catch (e) { /* 망가진 줄 */ } }
+  return out;
+}
+/* 글 한 줄을 다른 앱으로 보낸다(공유 창). 공유 창이 없으면 복사한다. true = 창을 띄웠다 */
+function share(text) {
+  const h = native('share'); text = String(text).slice(0, 300);
+  if (h) { h.postMessage(text); return true; }
+  if (navigator.share) { navigator.share({ text }).catch(() => {}); return true; }
+  try { navigator.clipboard.writeText(text); } catch (e) { /* 복사도 안 되는 곳 */ }
+  return false;
+}
 async function hub(code) {
   if (!CF || !/^[a-z0-9]{4,12}$/.test(code) || !await guest()) return null;
   const base = 'r/' + code, me = A.uid + '_' + rand(4), chans = {}; let tree = {}, es = null, off = null, closed = false, opened = false, fails = 0, pollT = 0, retryT = 0, swept = false;
@@ -158,7 +184,7 @@ async function hub(code) {
     if (data === null || data === undefined) delete o[k]; else if (merge && o[k] && typeof o[k] === 'object' && typeof data === 'object') Object.assign(o[k], data); else o[k] = data;
   };
   const clock = () => {                                              // 내 줄이 서버 시각을 달고 돌아오면 내 시계와의 차이를 안다
-    for (const k in chans) { const v = tree[k] && tree[k][me]; if (v && typeof v.at === 'number' && v.at !== chans[k].at) { chans[k].at = v.at; if (off === null || Math.abs(v.at - Date.now() - off) > 3000) off = v.at - Date.now(); } }
+    for (const k in chans) { const v = tree[k] && tree[k][me]; if (v && typeof v.at === 'number' && v.at !== chans[k].at) { chans[k].at = v.at; if (off === null || Math.abs(v.at - Date.now() - off) > 3000) skew = off = v.at - Date.now(); } }
     if (off !== null && !swept) { swept = true; sweep(); }
   };
   async function sweep() {                                           // 오래전에 꺼진 사람의 찌꺼기를 치운다
@@ -223,7 +249,7 @@ async function hub(code) {
 window.Cloud = {
   on: !!CF, can: kind => !!CF && !!native('auth') && (kind !== 'google' || !!CF.clientId),
   get user() { return A ? { uid: A.uid, kind: A.kind } : null; }, get saved() { return saved; },
-  guest, signIn, signOut, remove, push, pull, hub, worth,
+  guest, signIn, signOut, remove, push, pull, hub, worth, post, peek, share,
   watch(f) { fns.push(f); },
   newCode() { const a = new Uint32Array(1); crypto.getRandomValues(a); return String(10000000 + a[0] % 90000000); },      // 8자리: 아무 번호나 넣어 남의 방을 찾기 어렵게
 };
