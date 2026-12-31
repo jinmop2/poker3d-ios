@@ -1,0 +1,28 @@
+# TestFlight 테스터 상태 보기 · 외부 테스터 초대. 초대할 사람은 암호화해서(blob) 넘긴다: 공개 기록에 이메일이 남지 않는다.
+name: Testers
+on:
+  workflow_dispatch:
+    inputs:
+      blob:
+        description: 잠근 부탁(없으면 상태만 본다)
+        required: false
+permissions:
+  contents: read
+jobs:
+  testers:
+    runs-on: macos-26
+    timeout-minutes: 10
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      TEAM_ID: ${{ secrets.TEAM_ID }}
+      BUNDLE_ID: ${{ secrets.BUNDLE_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      BLOB: ${{ inputs.blob }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          source .github/scripts/env.sh
+          KEY="$RUNNER_TEMP/key.p8"; trap 'rm -f "$KEY"' EXIT
+          python3 .github/scripts/key.py "$KEY"
+          python3 .github/scripts/testers.py "$KEY"
