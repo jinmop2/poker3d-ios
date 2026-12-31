@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- 온라인(계정 · 방 코드)을 켜려면 Firebase 콘솔에서 받은 GoogleService-Info.plist 의 같은 이름 값 세 개를 옮겨 적는다. 비워 두면 온라인 기능만 꺼진다. -->
+	<key>API_KEY</key><string></string>
+	<key>DATABASE_URL</key><string></string>
+	<key>CLIENT_ID</key><string></string>
+</dict>
+</plist>
