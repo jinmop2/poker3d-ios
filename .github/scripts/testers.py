@@ -70,6 +70,20 @@ with tempfile.TemporaryDirectory() as t:
 hide += [str(v) for v in ask.values() if isinstance(v, str) and len(v) > 2 and v not in ('ko', 'en-US')]
 print('부탁 풀림:', sorted(ask.keys()))
 
+# 팀 멤버로 넣기(내부 테스터: 심사 없이 바로). 이 앱만 보이는 개발자 역할로 초대하고, 수락한 뒤에는 내부 그룹에 넣는다
+inner = next((g for g in groups if g['attributes'].get('isInternalGroup')), None)
+for person in ask.get('members', []):
+    hide.extend([person['email'], person.get('first', ''), person.get('last', '')])
+    code, j = api('POST', '/v1/userInvitations', {'data': {'type': 'userInvitations', 'attributes': {
+        'email': person['email'], 'firstName': person['first'], 'lastName': person['last'], 'roles': ['DEVELOPER'], 'allAppsVisible': False, 'provisioningAllowed': False},
+        'relationships': {'visibleApps': {'data': [{'type': 'apps', 'id': APP}]}}}})
+    print('팀 초대', code, why(j))
+    if inner:
+        code, j = api('POST', '/v1/betaTesters', {'data': {'type': 'betaTesters', 'attributes': {'email': person['email'], 'firstName': person['first'], 'lastName': person['last']},
+            'relationships': {'betaGroups': {'data': [{'type': 'betaGroups', 'id': inner['id']}]}}}})
+        print('내부 그룹에 넣기', code, why(j))
+if not ask.get('testers'): sys.exit(0)
+
 if any(not da.get(k) for k in need):
     c = ask.get('contact')
     if not c: sys.exit('심사 연락처가 비어 있다: 연락처를 함께 보내야 한다')
