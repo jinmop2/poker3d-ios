@@ -53,7 +53,7 @@ jobs:
           }
           if [ -n "$ASC_KEY_ID" ]; then
             KEY="$RUNNER_TEMP/key.p8"; trap 'rm -f "$KEY"' EXIT
-            (umask 077; printf '%s\n' "$ASC_KEY_P8" > "$KEY")
+            python3 .github/scripts/key.py "$KEY"
             build DEVELOPMENT_TEAM="$TEAM_ID" -allowProvisioningUpdates \
               -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" && exit 0
             echo "서명해서 묶기 실패: 서명 없이 다시 묶는다"; rm -rf "$ARCHIVE"
@@ -66,7 +66,7 @@ jobs:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
           KEY="$RUNNER_TEMP/key.p8"; trap 'rm -f "$KEY"' EXIT
-          (umask 077; printf '%s\n' "$ASC_KEY_P8" > "$KEY")
+          python3 .github/scripts/key.py "$KEY"
           cat > "$RUNNER_TEMP/export.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
