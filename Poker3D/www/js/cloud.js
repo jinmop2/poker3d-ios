@@ -69,11 +69,15 @@ function token() {
     return '';
   });
 }
+let joining = null;                                                  // 게스트 가입은 한 번에 하나만: 둘이 겹치면 계정이 둘 생겨 먼저 연 길에 못 적는다
 async function guest() {
   if (A) return !!(await token());
-  const r = await req('POST', AUTH + 'signUp' + KEYQ, { returnSecureToken: true });
-  if (!r.ok || !r.json || !r.json.idToken) return false;
-  take(r.json, 'guest'); keep(); return true;
+  return joining || (joining = (async () => {
+    const r = await req('POST', AUTH + 'signUp' + KEYQ, { returnSecureToken: true });
+    if (A) return !!(await token());                                 // 그사이 로그인했다
+    if (!r.ok || !r.json || !r.json.idToken) return false;
+    take(r.json, 'guest'); keep(); return true;
+  })().finally(() => { joining = null; }));
 }
 const rand = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return Array.from(a, b => (b % 36).toString(36)).join(''); };
 const hex = b => Array.from(new Uint8Array(b), x => x.toString(16).padStart(2, '0')).join('');
@@ -173,7 +177,9 @@ function share(text) {
 }
 async function hub(code) {
   if (!CF || !/^[a-z0-9]{4,12}$/.test(code) || !await guest()) return null;
-  const base = 'r/' + code, me = A.uid + '_' + rand(4), chans = {}; let tree = {}, es = null, off = null, closed = false, opened = false, fails = 0, pollT = 0, retryT = 0, swept = false;
+  const base = 'r/' + code, chans = {}; let me = A.uid + '_' + rand(4), tree = {}, es = null, off = null, closed = false, opened = false, fails = 0, pollT = 0, retryT = 0, swept = false;
+  /* 길을 연 뒤에 로그인·로그아웃하면 계정이 바뀐다: 내 줄의 이름은 계정 번호로 시작해야 적을 수 있으므로 새 계정의 이름으로 갈아탄다(옛 줄은 곧 사라진다) */
+  const rekey = () => { if (A && !me.startsWith(A.uid + '_')) { me = A.uid + '_' + rand(4); for (const k in chans) chans[k].at = 0; } };
   const fire = () => { for (const k in chans) for (const f of chans[k].fns.slice()) try { f(); } catch (e) { /* 받는 쪽의 일 */ } };
   const live = v => v && typeof v.s === 'string' && (off === null || typeof v.at !== 'number' || Date.now() + off - v.at < 13000);
   const put = (path, data, merge) => {
@@ -217,13 +223,13 @@ async function hub(code) {
     const c = chans[name] = { fns: [], at: 0, st: {}, t: 0, busy: false, dirty: false, last: 0, gone: false, api: null };
     const write = async () => {
       if (c.gone) return; if (c.busy) { c.dirty = true; return; }
-      c.busy = true; c.dirty = false; c.last = Date.now();
+      rekey(); c.busy = true; c.dirty = false; c.last = Date.now();
       const t = await token(); if (t && !c.gone) await req('PUT', dbUrl(base + '/' + name + '/' + me, t), { s: JSON.stringify(c.st), at: NOW });
       c.busy = false; if (c.dirty) write();
     };
-    c.beat = setInterval(async () => { if (c.gone || c.left || c.busy || !c.last || Date.now() - c.last < 3800) return; c.last = Date.now(); const t = await token(); if (t && !c.gone) req('PATCH', dbUrl(base + '/' + name + '/' + me, t), { at: NOW }); }, 1000);
+    c.beat = setInterval(async () => { if (c.gone || c.left || c.busy || !c.last || Date.now() - c.last < 3800) return; const m0 = me; rekey(); if (me !== m0) return write(); c.last = Date.now(); const t = await token(); if (t && !c.gone) req('PATCH', dbUrl(base + '/' + name + '/' + me, t), { at: NOW }); }, 1000);
     c.api = {
-      me: () => me,
+      me: () => { rekey(); return me; },
       set(o) { Object.assign(c.st, o); if (!c.t) c.t = setTimeout(() => { c.t = 0; write(); }, 60); },
       list() {
         const out = [], m = tree[name] || {};

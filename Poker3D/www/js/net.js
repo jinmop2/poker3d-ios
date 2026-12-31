@@ -548,8 +548,8 @@ function draw() {
   if (fr()) Friends.room(on && net ? net.code : '');
   if (!box || box.hidden) return;
   const rooms = lobby ? lobby.list().map(p => p.s && p.s.host).filter(h => h && /^[a-z0-9]{4,20}$/.test(h.ep) && int(h.n, 2, 9) && int(h.c, 1, 9)) : [];
-  const who = S && S.role === 'host' ? guests().map(p => clean(p.s.nm)) : [], h = S && S.role === 'guest' ? hostPeer() : null;
-  const key = JSON.stringify([!!lobby, !!tried, el.fail, S && S.role, S && S.ended, want, S && S.bots, rooms, who, h && h.s.nm, note, Net.busy, sure, net && net.code, !!cloud(), fr() && Friends.rev, el.edit]); if (key === el.key) return;
+  const who = S && S.role === 'host' ? guests().map(p => clean(p.s.nm)) : [], h = S && S.role === 'guest' ? hostPeer() : null, crowd = S && !S.ended && fr() ? mates().map(p => p.s.fc).join() : '';
+  const key = JSON.stringify([!!lobby, !!tried, el.fail, S && S.role, S && S.ended, want, S && S.bots, rooms, who, h && h.s.nm, note, Net.busy, sure, net && net.code, !!cloud(), fr() && Friends.rev, el.edit, crowd]); if (key === el.key) return;
   if ((el.code && document.activeElement === el.code) || (el.fcode && document.activeElement === el.fcode)) return;      // 코드를 적는 중에는 다시 그리지 않는다(자판이 내려간다)
   el.key = key;
   el.main.textContent = '';
@@ -591,15 +591,15 @@ function friendRows(inRoom) {
   const row = (t, s, b, cls) => { const r = mk('div', 'row' + (cls ? ' ' + cls : '')), l = mk('span', 'lb', t); if (s) l.appendChild(mk('small', '', s)); r.appendChild(l); if (b) r.appendChild(b); el.main.appendChild(r); return r; };
   const hostNew = async c => { if (await online(Cloud.newCode())) { await start('host', rid()); draw(); F.invite(c); } };
   if (!inRoom) for (const i of F.invites) row(i.n + '의 초대', '', btn(sure === 'v' + i.rc ? '폴드하고 참가' : '참가', 'btn next', () => move('v' + i.rc, () => joinCode(i.rc))), 'fr');
-  const l = F.list;
+  const l = F.list, here = new Set(inRoom ? mates().map(p => p.s.fc) : []);      // 지금 같은 방에 있는 친구
   if (l.length) el.main.appendChild(mk('h3', 'sub', '친구'));
   for (const f of l) {
     let b = null;
     if (el.edit) b = btn('삭제', 'btn', () => F.remove(f.c));
-    else if (inRoom) b = f.rc === net.code ? null : f.on ? btn(f.sent ? '초대함' : '초대', 'btn', () => F.invite(f.c)) : null;
+    else if (inRoom) b = here.has(f.c) || f.rc === net.code ? null : f.on ? btn(f.sent ? '초대함' : '초대', 'btn', () => F.invite(f.c)) : null;
     else if (f.rc) b = btn(sure === 'j' + f.c ? '폴드하고 참가' : '참가', 'btn next', () => move('j' + f.c, () => joinCode(f.rc)));
     else if (f.on) b = btn(sure === 'i' + f.c ? '폴드하고 초대' : '초대', 'btn', () => move('i' + f.c, () => hostNew(f.c)));
-    row(f.n, inRoom && f.rc === net.code ? '같은 방' : f.rc ? '방에 있음' : f.on ? '접속 중' : '꺼짐', b, 'fr' + (f.on ? ' on' : ''));
+    row(f.n, inRoom && (here.has(f.c) || f.rc === net.code) ? '같은 방' : f.rc ? '방에 있음' : f.on ? '접속 중' : '꺼짐', b, 'fr' + (f.on ? ' on' : ''));
   }
   for (const a of F.asks) row(a.n, '나를 친구로 추가함', btn('추가', 'btn', () => F.add(a.c, a.n)), 'fr');
   for (const a of F.recent) row(a.n, '같이 친 사람', btn('친구 추가', 'btn', () => F.add(a.c, a.n)), 'fr');
