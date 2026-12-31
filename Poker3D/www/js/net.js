@@ -18,7 +18,7 @@
  */
 (function () {
 'use strict';
-const $ = id => document.getElementById(id), NM = 'p3d.name', SK = 'p3d.key', RM = 'p3d.room', BUY = 2000, LIMIT = 45000, LATE = 20000;
+const $ = id => document.getElementById(id), NM = 'p3d.name', SK = 'p3d.key', RM = 'p3d.room', BUY = 2000, LIMIT = 45000, LATE = 20000, MAXC = 2e6;      // MAXC: 한 사람 칩의 한도(남이 보낸 터무니없는 숫자로 칩을 쌓다 멈추지 않게)
 const G = () => window.Game;
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
 const int = (v, a, b) => Number.isInteger(v) && v >= a && v <= b, card = v => int(v, 0, 51);
@@ -41,6 +41,17 @@ function myKeys() {
   if (!keys) { keys = nacl.box.keyPair(); store.set(SK, b64(keys.secretKey)); }
   return keys;
 }
+/* 이 줄이 정말 그 열쇠의 주인이 쓴 줄인가: 열쇠(pk)는 누구나 베껴 적을 수 있으므로 내 줄 번호(peer)를 넣어 증명한다.
+ *   방장  sp = 서명 열쇠, sg = 서명('p3d|번호|pk'). 참가자는 처음 본 방장의 pk·sp 를 적어 두고, 번호가 바뀐 방장은 서명이 맞아야 잇는다
+ *   참가자 pf = 방장 앞으로 잠근 상자(내용 = 내 번호). 방장은 pk 로 열어 본다: 그 pk 의 비밀 열쇠 없이는 만들 수 없다 */
+const utf = new TextEncoder(), stamp = (peer, pk) => utf.encode('p3d|' + peer + '|' + pk);
+let signer = null; const signKeys = () => signer || (signer = nacl.sign.keyPair.fromSeed(nacl.hash(myKeys().secretKey).subarray(0, 32)));
+const proofs = new Map();                                  // 한 번 따져 본 줄은 다시 따지지 않는다(서명 확인은 느리다)
+const memo = (k, f) => { if (proofs.has(k)) return proofs.get(k); let v = false; try { v = !!f(); } catch (e) {} if (proofs.size > 400) proofs.clear(); proofs.set(k, v); return v; };
+const signed = p => typeof p.s.sp === 'string' && typeof p.s.sg === 'string' && p.s.sp.length < 60 && p.s.sg.length < 120 &&
+  memo('s' + p.peer + '|' + p.s.pk + '|' + p.s.sp + '|' + p.s.sg, () => nacl.sign.detached.verify(stamp(p.peer, p.s.pk), un64(p.s.sg), un64(p.s.sp)));
+const sealed = p => typeof p.s.pf === 'string' && p.s.pf.length < 200 &&
+  memo('b' + p.peer + '|' + p.s.pk + '|' + p.s.pf, () => { const [a, b] = p.s.pf.split('.'), u = nacl.box.open(un64(b), un64(a), un64(p.s.pk), myKeys().secretKey); return !!u && new TextDecoder().decode(u) === p.peer; });
 
 /* ───────────── 주고받는 길 ───────────── */
 /* 여러 사람에게 한꺼번에 들리는 줄(bus = { send(글), onmsg }) 위에 상태 한 장짜리 방을 만든다 */
@@ -48,7 +59,7 @@ function busHub(bus) {
   const me = rid(), rooms = {};
   bus.onmsg = s => {
     let m; try { m = JSON.parse(s); } catch (e) { return; }
-    const r = m && rooms[m.c]; if (!r || typeof m.i !== 'string' || m.i === me) return;
+    const r = m && rooms[m.c]; if (!r || typeof m.i !== 'string' || m.i === me || !/^[A-Za-z0-9_-]{1,80}$/.test(m.i) || m.i in {}) return;
     if (m.x) { r.peers.delete(m.i); r.fire(); return; }
     const old = r.peers.get(m.i); r.peers.set(m.i, { peer: m.i, s: m.s && typeof m.s === 'object' ? m.s : old ? old.s : {}, at: Date.now() });
     if (m.q || !old) r.push();
@@ -120,7 +131,12 @@ function connect() {
 let S = null, want = null, solo = null, note = '', dozing = false;      // dozing = 지난 차례를 시간이 다 되도록 그냥 뒀다: 다음 차례는 15초만 기다린다(고르면 풀린다)
 /* S = { role, ep, chan, host(방장의 peer), seq, out:[[번호, 사건]], seen:{peer:번호}, box:{peer:[…]}, inbox, last, gap, waits:Set, ended, table, bank, bots } */
 const seatOf = c => P3D.seats.findIndex(s => s.place === c), chairOf = s => P3D.seats[s].place, at = c => G().players[seatOf(c)];
-const guests = () => S.chan.list().filter(p => p.s && p.s.r === 'g' && typeof p.s.pk === 'string');
+/* 듣는 참가자는 16줄까지: 가짜 줄을 수없이 세워도 앉은 사람의 말이 밀려나지 않게 앉은 사람부터 센다 */
+const guests = () => {
+  const l = S.chan.list().filter(p => p.s && p.s.r === 'g' && typeof p.s.pk === 'string' && p.s.pk.length < 60); if (l.length <= 16) return l;
+  const T = S.table || [], rank = p => T.some(t => t.peer === p.peer) ? 0 : T.some(t => t.pk === p.s.pk) && sealed(p) ? 1 : 2;
+  return l.map(p => [rank(p), p]).sort((a, b) => a[0] - b[0]).slice(0, 16).map(x => x[1]);
+};
 function check() { if (!S) throw abort('left'); if (S.ended) throw abort(S.ended); }
 /* 상태 한 장은 4 KiB(바이트)까지다. 넘치면 통째로 거절되므로 실을 수 있는 데까지만 싣고 나머지는 받았다는 답이 온 뒤에 싣는다 */
 const enc = new TextEncoder(), bytes = o => enc.encode(JSON.stringify(o)).length;
@@ -139,11 +155,13 @@ function publish() {
     }
     while (S.out.length && S.out[0][0] <= low) S.out.shift();
     if (S.out.length > 60) S.out.splice(0, S.out.length - 60);
-    Object.assign(base, { r: 'h', ak: S.seen, sq: S.seq }); base.o = fit(base, S.out); chatter(base); S.chan.set(base);      // sq: 마지막 번호. 놓친 사람이 놓친 줄 알게
+    const me = S.chan.me(); if (me && S.sgFor !== me) { S.sg = b64(nacl.sign.detached(stamp(me, base.pk), signKeys().secretKey)); S.sgFor = me; }      // 내 번호를 아직 모르면(방에 막 들어선 참) 알게 된 뒤에 싣는다
+    Object.assign(base, { r: 'h', ak: S.seen, sq: S.seq }); if (S.sg) { base.sp = b64(signKeys().publicKey); base.sg = S.sg; } base.o = fit(base, S.out); chatter(base); S.chan.set(base);      // sq: 마지막 번호. 놓친 사람이 놓친 줄 알게
   } else {
     const h = hostPeer(), a = h && h.s.ak && h.s.ak[S.chan.me()];
     while (S.out.length && S.out[0][0] <= a) S.out.shift();
-    Object.assign(base, { r: 'g', ak: Math.max(0, S.last) }); base.o = fit(base, S.out); chatter(base); S.chan.set(base);
+    const me = S.chan.me(); if (h && me && S.pfFor !== me + h.s.pk) { try { const n = nacl.randomBytes(24); S.pf = b64(n) + '.' + b64(nacl.box(utf.encode(me), n, un64(h.s.pk), myKeys().secretKey)); S.pfFor = me + h.s.pk; } catch (e) {} }
+    Object.assign(base, { r: 'g', ak: Math.max(0, S.last) }); if (S.pf) base.pf = S.pf; base.o = fit(base, S.out); chatter(base); S.chan.set(base);
   }
 }
 /* 채팅: 판의 소식을 다 싣고 남은 자리에 새것부터 얹는다. 자리가 없어 못 실은 글은 잠시 뒤에 다시 싣는다 */
@@ -166,13 +184,15 @@ function listen() {
   }
   const who = l.map(p => p.s.pk + nick(p)).sort().join(); if (who !== S.crowd) { S.crowd = who; P3D.emit('party', { on: true }); }
 }
-/* 방장은 처음 본 사람으로 정해 둔다. 연결이 끊겼다 이어져 번호가 바뀌면 같은 열쇠를 가진 사람으로 잇는다.
+/* 방장은 처음 본 사람으로 정해 둔다. 연결이 끊겼다 이어져 번호가 바뀌면 같은 열쇠를 가졌고 서명이 맞는 사람으로 잇는다(열쇠만 베껴 적은 줄은 방장이 못 된다).
  * 새로고침한 방장의 옛 번호가 목록에 한동안 남아 있을 수 있다: 같은 열쇠가 둘이면 소식 번호가 앞선 쪽이 지금 방장이다(다시 열 때 1000 을 건너뛴다) */
 const seqOf = p => int(p.s.sq, 0, 1e9) ? p.s.sq : 0;
 const hostPeer = () => {
-  const l = S.chan.list().filter(p => p.s && p.s.r === 'h' && typeof p.s.pk === 'string'); let h = l.find(p => p.peer === S.hostId) || l.find(p => !S.hostPk || p.s.pk === S.hostPk);
-  if (h && l.length > 1) for (const p of l) if (p.s.pk === h.s.pk && seqOf(p) > seqOf(h)) h = p;
-  if (h) { S.hostId = h.peer; S.hostPk = h.s.pk; } return h;
+  const l = S.chan.list().filter(p => p.s && p.s.r === 'h' && typeof p.s.pk === 'string' && p.s.pk.length < 60);
+  const same = p => p.s.pk === S.hostPk && !!S.hostSp && p.s.sp === S.hostSp && signed(p);      // 같은 방장의 새 번호(서명을 모르는 옛 버전 방장은 잇지 않는다)
+  let h = l.find(p => p.peer === S.hostId) || (S.hostPk ? l.find(same) : l.find(signed) || l[0]);
+  if (h && l.length > 1 && S.hostPk) for (const p of l) if (p !== h && same(p) && seqOf(p) > seqOf(h)) h = p;
+  if (h && h.peer !== S.hostId) { S.hostId = h.peer; S.hostPk = h.s.pk; if (S.hostSp === undefined) S.hostSp = signed(h) ? h.s.sp : null; } return h;
 };
 /* 다 따라온 사람은 지금부터 다시 잰다: 누가 오래 고민하는 동안 소식이 없던 것은 늦은 것이 아니다. 새 판(H)은 늦었던 사람에게도 8초를 준다 */
 function send(m) {
@@ -182,8 +202,8 @@ function send(m) {
 }
 /* 화면이 꺼졌거나 끊겨서 소식을 받지 못하는 사람(받으면 곧바로 답이 온다) */
 const gone = peer => { const k = S.track[peer]; return !!k && k.ack < S.seq && Date.now() - k.at > LATE + 1000; };
-/* 새로고침하고 다시 들어온 사람: 열쇠가 같은 새 번호. 전 번호가 소식을 받지 않으면 그 자리를 잇는다 */
-const twin = (peer, pk) => { const k = S.track[peer]; return k && k.ack >= S.seq ? undefined : guests().find(p => p.peer !== peer && p.s.pk === pk); };
+/* 새로고침하고 다시 들어온 사람: 열쇠가 같고 그 열쇠의 주인임을 보인 새 번호. 전 번호가 소식을 받지 않으면 그 자리를 잇는다 */
+const twin = (peer, pk) => { const k = S.track[peer]; return k && k.ack >= S.seq ? undefined : guests().find(p => p.peer !== peer && p.s.pk === pk && sealed(p)); };
 function receive() {
   if (!S || S.ended) return;
   if (S.role === 'host') {
@@ -291,19 +311,26 @@ const Net = window.Net = {
       if (T[me].kind !== 'me') { const o = T.findIndex(t => t.kind === 'me'), k = T[o]; T[o] = T[me]; T[me] = k; }
       for (const t of T) if (t.kind === 'peer') { const p = twin(t.peer, t.pk); if (p) t.peer = p.peer; }
       const people = t => ['나'].concat(T.filter(x => x !== t && (x.kind === 'me' || x.kind === 'peer')).map(x => x.kind === 'me' ? myName() : x.name)), empty = i => i >= 0 && T[i].kind !== 'me' && T[i].kind !== 'peer';
-      for (const t of T) if (t.kind === 'peer' && !live.some(p => p.peer === t.peer)) { S.bank[t.pk] = t.chips; g.logLine(t.name + ' 나감', 'dimmed'); g.toast(t.name + ' 나감'); Object.assign(t, { kind: 'bot', peer: null, name: '', chips: BUY }); }
+      for (const t of T) if (t.kind === 'peer' && !live.some(p => p.peer === t.peer)) { if (t.ok) S.bank[t.pk] = t.chips; g.logLine(t.name + ' 나감', 'dimmed'); g.toast(t.name + ' 나감'); Object.assign(t, { kind: 'bot', peer: null, name: '', chips: BUY }); }
       for (const p of live) {
         const t = T.find(t => t.peer === p.peer), name = uniq(clean(p.s.nm), people(t));
         if (t) {
-          t.name = name; const k = S.ask[p.peer]; delete S.ask[p.peer];
+          t.name = name; if (!t.ok && sealed(p)) t.ok = true; const k = S.ask[p.peer]; delete S.ask[p.peer];
           if (int(k, 0, T.length - 1) && T[k].kind !== 'me' && T[k].kind !== 'peer') { const i = T.indexOf(t); T[i] = T[k]; T[k] = t; }
           continue;
         }
         let pk; try { pk = un64(p.s.pk); } catch (e) { continue; } if (pk.length !== 32) continue;
-        if (T.some(t => t.kind === 'peer' && t.pk === p.s.pk)) continue;                    // 이미 앉아 있는 사람의 다른 창
+        const dup = T.find(t => t.kind === 'peer' && t.pk === p.s.pk);
+        if (dup) {                                                                           // 이미 앉아 있는 사람의 다른 창. 다만 앉은 쪽이 열쇠만 베낀 줄이고 이쪽이 주인이면 자리를 돌려준다
+          if (!dup.ok && sealed(p)) { Object.assign(dup, { peer: p.peer, ok: true, name }); if (S.bank[p.s.pk] > 0) dup.chips = S.bank[p.s.pk]; }
+          continue;
+        }
         const sat = S.sat.indexOf(p.s.pk), free = empty(sat) ? sat : T.map((t, i) => i).filter(empty).sort((a, b) => Math.abs(a - T.length / 2) - Math.abs(b - T.length / 2))[0];
         if (free === undefined) continue;
-        T[free] = { kind: 'peer', peer: p.peer, pk: p.s.pk, key: pk, name, chips: S.bank[p.s.pk] || BUY };
+        /* 맡겨 둔 칩과 앉던 자리는 그 열쇠의 주인임을 보인 사람에게만 돌려준다. 증명이 아직 오는 중이면 한 판 기다린다(증명을 모르는 옛 버전은 새로 받는다) */
+        const ok = sealed(p), k = S.track[p.peer];
+        if (!ok && S.bank[p.s.pk] > 0 && !(k && Date.now() - k.t0 > 6000)) continue;
+        T[free] = { kind: 'peer', peer: p.peer, pk: p.s.pk, key: pk, name, ok, chips: ok && S.bank[p.s.pk] || BUY };
         g.logLine(name + ' 참가', 'h'); g.toast(name + ' 참가');
       }
       const alone = T.filter(t => t.kind === 'me' || t.kind === 'peer').length < 2;
@@ -316,7 +343,7 @@ const Net = window.Net = {
     }
     for (;;) {
       const m = await next('H'), T = m.tb, n = m.n;
-      if ((n !== 5 && n !== 9) || !Array.isArray(T) || T.length !== n || !T.every(t => Array.isArray(t) && int(t[0], 0, 2) && int(t[2], 0, 1e9)) || ![m.d, m.s, m.b].every(v => int(v, 0, n - 1)) || !int(m.sb, 1, 1e8) || !int(m.bb, 1, 1e8) || !int(m.no, 1, 1e6)) throw abort('desync');
+      if ((n !== 5 && n !== 9) || !Array.isArray(T) || T.length !== n || !T.every(t => Array.isArray(t) && int(t[0], 0, 2) && int(t[2], 0, MAXC)) || ![m.d, m.s, m.b].every(v => int(v, 0, n - 1)) || !int(m.sb, 1, 1e8) || !int(m.bb, 1, 1e8) || !int(m.no, 1, 1e6)) throw abort('desync');
       const me = S.chan.me(), c = T.findIndex(t => t[0] === 1 && t[3] === me);
       if (c < 0) { note = '빈자리 기다리는 중'; draw(); continue; }
       note = ''; mark(); S.nick = {}; for (const t of T) if (t[0] === 1 && typeof t[3] === 'string') S.nick[t[3]] = clean(t[1]);
@@ -403,8 +430,8 @@ const Net = window.Net = {
       return r;
     }
     const m = await next('W'), g = G(), n = P3D.seats.length, bad = () => { throw abort('desync'); };
-    const C = a => Array.isArray(a) && a.every(c => int(c, 0, n - 1)) ? a.map(seatOf) : bad(), W = a => Array.isArray(a) ? a.map(w => int(w && w[0], 0, n - 1) && int(w[1], 0, 1e9) ? { seat: seatOf(w[0]), amount: w[1] } : bad()) : bad();
-    const r = { contested: !!m.k, top: C([m.tp])[0], five: [], wins: W(m.w), refunds: W(m.f), scores: [], order: C(m.o), shows: C(m.sh), mucks: C(m.mk), allIn: !!m.al, pots: (Array.isArray(m.p) ? m.p : bad()).map(p => ({ amount: int(p[0], 0, 1e9) ? p[0] : bad(), eligible: C(p[1]), winners: C(p[2]) })) };
+    const C = a => Array.isArray(a) && a.every(c => int(c, 0, n - 1)) ? a.map(seatOf) : bad(), W = a => Array.isArray(a) ? a.map(w => Array.isArray(w) && int(w[0], 0, n - 1) && int(w[1], 0, MAXC * 9) ? { seat: seatOf(w[0]), amount: w[1] } : bad()) : bad();
+    const r = { contested: !!m.k, top: C([m.tp])[0], five: [], wins: W(m.w), refunds: W(m.f), scores: [], order: C(m.o), shows: C(m.sh), mucks: C(m.mk), allIn: !!m.al, pots: (Array.isArray(m.p) && m.p.length ? m.p : bad()).map(p => Array.isArray(p) ? { amount: int(p[0], 0, MAXC * 9) ? p[0] : bad(), eligible: C(p[1]), winners: C(p[2]) } : bad()) };
     if (r.contested) {
       for (const s of r.shows) { const p = g.players[s]; if (p.cards.length !== 2) giveCards(p, m.h && m.h[chairOf(s)]); const all = p.cards.concat(H.board), sc = Engine.evalHand(all); r.scores.push({ seat: s, score: sc, name: Engine.handName(sc), five: Engine.bestFive(all) }); }
       const t = r.scores.find(x => x.seat === r.top); r.five = t ? t.five : [];
@@ -435,7 +462,7 @@ const Net = window.Net = {
     for (const p of G().players) if (p.net === 'peer') { const left = 12000 - (Date.now() - t0); if (left > 0) await hear(p.peer, m => m.t === 'd' && m.h === no, left); }
   },
   /* 나간 뒤: 혼자 치던 자리로 되돌린다 */
-  async restore() { const s = solo; S = null; solo = null; note = ''; if (s) { await G()._net.load(s); G().toast('내 테이블'); } draw(); G().updateHUD(); },
+  async restore() { const s = solo; S = null; note = ''; try { if (s) { await G()._net.load(s); G().toast('내 테이블'); } } finally { solo = null; } draw(); G().updateHUD(); },
   /* 친구 테이블에서는 방장만, 또는 아무도 바꿀 수 없는 설정. true = 막았다 */
   block(k, v) {
     if (!S || want || S.ended) return false;
@@ -462,7 +489,7 @@ document.addEventListener('visibilitychange', () => { awake(); if (S && !S.ended
 /* 치던 방을 적어 둔다: 다른 앱에 간 사이 페이지가 지워졌거나 새로고침했으면 참가자는 그 방으로 다시 들어가고, 방장은 칩과 블라인드 그대로 다시 연다 */
 function mark() {
   const o = { ep: S.ep, at: Date.now() }, g = G(); if (net) o.on = net.code;
-  if (S.role === 'host') { const bank = Object.assign({}, S.bank); for (const t of S.table) if (t.kind === 'peer') bank[t.pk] = t.chips; Object.assign(o, { seq: S.seq, me: S.table.find(t => t.kind === 'me').chips, bank, bots: S.bots, tb: S.table.map(t => t.kind === 'peer' ? t.pk : t.kind === 'bot' ? t.chips : 0), no: g.handNo, b: Object.assign(g._net.blindNow(), { sb: g.SB, bb: g.BB }) }); }
+  if (S.role === 'host') { const bank = Object.assign({}, S.bank); for (const t of S.table) if (t.kind === 'peer' && t.ok) bank[t.pk] = t.chips; Object.assign(o, { seq: S.seq, me: S.table.find(t => t.kind === 'me').chips, bank, bots: S.bots, tb: S.table.map(t => t.kind === 'peer' ? t.pk : t.kind === 'bot' ? t.chips : 0), no: g.handNo, b: Object.assign(g._net.blindNow(), { sb: g.SB, bb: g.BB }) }); }
   store.set(RM, JSON.stringify(o));
 }
 async function back() {
@@ -554,11 +581,11 @@ function draw() {
 function codeLine(b) { const r = mk('div', 'row code'), l = mk('span', 'lb', '온라인 코드 '); l.appendChild(mk('b', '', net.code)); r.appendChild(l); if (b) r.appendChild(b); el.main.appendChild(r); }
 function onlineRows() {
   if (!el.code) {
-    el.code = mk('input', 'code'); el.code.type = 'text'; el.code.inputMode = 'numeric'; el.code.maxLength = 6; el.code.autocomplete = 'off'; el.code.placeholder = '코드 6자리'; el.code.setAttribute('aria-label', '온라인 코드');
-    el.code.oninput = () => { el.code.value = el.code.value.replace(/\D/g, '').slice(0, 6); };
+    el.code = mk('input', 'code'); el.code.type = 'text'; el.code.inputMode = 'numeric'; el.code.maxLength = 8; el.code.autocomplete = 'off'; el.code.placeholder = '코드 8자리'; el.code.setAttribute('aria-label', '온라인 코드');
+    el.code.oninput = () => { el.code.value = el.code.value.replace(/\D/g, '').slice(0, 8); };
     el.code.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') el.code.blur(); });
   }
-  const r = mk('div', 'row'); r.append(el.code, btn(sure === 'code' ? '폴드하고 참가' : '코드로 참가', 'btn', () => { const c = el.code.value; if (!/^\d{6}$/.test(c)) { note = '코드 6자리'; el.key = ''; return draw(); } move('code', () => joinCode(c)); }));
+  const r = mk('div', 'row'); r.append(el.code, btn(sure === 'code' ? '폴드하고 참가' : '코드로 참가', 'btn', () => { const c = el.code.value; if (!/^\d{6,8}$/.test(c)) { note = '코드 8자리'; el.key = ''; return draw(); } move('code', () => joinCode(c)); }));
   el.main.appendChild(r);
   el.main.appendChild(btn(sure === 'onew' ? '폴드하고 방 만들기' : '온라인 방 만들기', 'btn', () => move('onew', async () => { if (await online(Cloud.newCode())) start('host', rid()); })));
 }

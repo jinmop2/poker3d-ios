@@ -25,7 +25,7 @@ const NOW = { '.sv': 'timestamp' };
 
 /* ───────────── 앱에 부탁하기(로그인 창, 그리고 페이지에서 바로 못 보낼 때의 요청) ───────────── */
 const native = name => window.webkit && webkit.messageHandlers && webkit.messageHandlers[name];
-let askNo = 0; const asks = new Map();
+let askNo = Math.floor(Date.now() / 1000) % 1e6 * 1000; const asks = new Map();      // 페이지를 다시 연 뒤에 늦게 온 답이 새 부탁과 번호가 겹치지 않게
 window.nativeReply = (id, res) => { const f = asks.get(id); if (f) { asks.delete(id); f(res && typeof res === 'object' ? res : {}); } };
 const ask = (name, msg, ms) => new Promise(done => {
   const h = native(name); if (!h) return done({ error: 'none' });
@@ -225,7 +225,7 @@ window.Cloud = {
   get user() { return A ? { uid: A.uid, kind: A.kind } : null; }, get saved() { return saved; },
   guest, signIn, signOut, remove, push, pull, hub, worth,
   watch(f) { fns.push(f); },
-  newCode() { const a = new Uint32Array(1); crypto.getRandomValues(a); return String(100000 + a[0] % 900000); },
+  newCode() { const a = new Uint32Array(1); crypto.getRandomValues(a); return String(10000000 + a[0] % 90000000); },      // 8자리: 아무 번호나 넣어 남의 방을 찾기 어렵게
 };
 if (CF && A && A.kind !== 'guest') pull().then(keep);
 })();

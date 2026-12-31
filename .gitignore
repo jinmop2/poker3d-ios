@@ -3,3 +3,7 @@ xcuserdata/
 *.xcuserstate
 build/
 DerivedData/
+*.p8
+*.p12
+*.pem
+.env*

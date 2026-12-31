@@ -47,7 +47,7 @@
 6. developer.apple.com → Identifiers → 내 앱 → Sign In with Apple 을 켠다(Xcode 로 빌드하면 자동으로 켜 주기도 한다).
    (GitHub 로 빌드할 때는 파일을 고치는 대신 저장소 Secrets 에 FIREBASE_API_KEY · FIREBASE_DATABASE_URL · FIREBASE_CLIENT_ID 로 넣는다)
 7. 다시 빌드해서 올린다. 앱의 카운터 왼쪽 위 [회원] 에서 로그인, [게임] → [친구랑 하기] 에서 온라인 방 만들기 · 코드로 참가.
-- 온라인은 방장이 만든 6자리 코드를 친구가 넣으면 된다. 게스트로도 된다. 로그인하면 닉네임·지갑·전적이 계정에 저장되어 다른 아이폰에서도 이어진다.
+- 온라인은 방장이 만든 8자리 코드를 친구가 넣으면 된다. 게스트로도 된다. 로그인하면 닉네임·지갑·전적이 계정에 저장되어 다른 아이폰에서도 이어진다.
 - 서버에 두는 것은 닉네임·지갑·전적뿐이다(이름·메일은 받지 않는다). [회원] → 계정 삭제를 누르면 함께 지워진다.
 - Apple 로그인은 맥의 Xcode 로 빌드한 앱에서 된다. GitHub 로 올리는 방법(맥 없이)은 서명 방식 때문에 Apple 로그인만 안 될 수 있다(Google·게스트·온라인은 된다).
 - 무료 Apple ID 로는 Sign In with Apple 을 쓸 수 없다. 그때는 Xcode 의 Signing & Capabilities 에서 Sign In with Apple 을 지우고 빌드한다.

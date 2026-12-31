@@ -69,7 +69,8 @@ jobs:
             python3 .github/scripts/key.py "$KEY"
             build DEVELOPMENT_TEAM="$TEAM_ID" -allowProvisioningUpdates \
               -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" && exit 0
-            echo "서명해서 묶기 실패: 서명 없이 다시 묶는다"; rm -rf "$ARCHIVE"
+            # 서명 없이 다시 묶어 올리면 Apple 로그인 권한이 빠진 빌드가 나갈 수 있다: 여기서 멈춘다
+            echo "서명해서 묶기 실패"; grep -E "error:" "$RUNNER_TEMP/build.log" | head -20 || true; exit 1
           fi
           build CODE_SIGNING_ALLOWED=NO
 

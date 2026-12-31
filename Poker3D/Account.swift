@@ -125,12 +125,17 @@ final class Account: NSObject {
 
     // MARK: 대신 보내기
 
-    private static let hosts = ["googleapis.com", "firebaseio.com", "firebasedatabase.app"]
+    /// 페이지 대신 보내 주는 곳은 딱 세 군데: 로그인, 토큰 갱신, 그리고 설정 파일에 적힌 이 앱의 데이터베이스
+    private static let hosts: [String] = {
+        var list = ["identitytoolkit.googleapis.com", "securetoken.googleapis.com"]
+        if let db = Account.config()?["db"], let host = URL(string: db)?.host { list.append(host) }
+        return list
+    }()
     private static let methods = ["GET", "POST", "PUT", "PATCH", "DELETE"]
 
     private func http(id: Int, method: String, url: String, body: String, type: String) {
         guard let target = URL(string: url), target.scheme == "https", let host = target.host,
-              Account.hosts.contains(where: { host == $0 || host.hasSuffix("." + $0) }),
+              Account.hosts.contains(host),
               Account.methods.contains(method) else { reply(id, ["status": 0, "text": ""]); return }
         var request = URLRequest(url: target)
         request.httpMethod = method

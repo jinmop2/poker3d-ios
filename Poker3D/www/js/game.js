@@ -1622,7 +1622,7 @@ async function collect(hold) {
 function noteShown(p) {
   const H = G.hand, name = H.board.length >= 3 ? Engine.ranked(Engine.evalHand(p.cards.concat(H.board))) : '';
   logLine(who(p) + ' 공개 ' + p.cards.map(spoken).join(', ') + (name ? ' — ' + name : ''), p.isHuman ? 'me' : '',
-    who(p) + ' 공개 ' + cardsHTML(p.cards) + (name ? ' — ' + name : ''));
+    who(p).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';') + ' 공개 ' + cardsHTML(p.cards) + (name ? ' — ' + name : ''));
 }
 /* ── 계약 자세 지키기(옛 dealer.js / actors.js 대비) ──
  * 연출이 끝났는데 카드가 계약 자세(P3D.boardPose / P3D.showPose 의 자리·크기, 점보 그림)에 있지 않으면 그 자리로 옮겨 놓는다.
@@ -2261,7 +2261,7 @@ async function netRound() {
       updateHUD(); await Net.settled();
     } else { await sleep(1300); await clearTable(); }
   } catch (e) {
-    if (!e || !e.net) throw e;
+    if (!e || !e.net) { if (!Net.guest) throw e; console.error(e); }      // 방장이 보낸 것이 어긋나 생긴 오류로 참가자의 판이 아주 멈추지 않게: 이 판만 접는다
     /* 방이 닫혔거나 순서를 놓쳤다: 테이블을 비우고, 이어지는 판부터 다시 맞춘다 */
     Net.lost(); if (offer) offer.done(false);
     await Squeeze.exit(); wipe(); await clearTable(); updateHUD();

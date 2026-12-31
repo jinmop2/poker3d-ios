@@ -65,8 +65,8 @@ function draw() {
   stamp(signed ? '가입 승인' : '', kind);
   if (!c) { el.main.appendChild(btn('서명', 'btn ink', () => { rename(el.name.value); panel(false); })); el.msg.textContent = note; return; }
   if (!signed) {
-    if (c.can('apple')) { const b = btn('\uF8FF Apple로 서명', 'btn apple', () => go('apple')); b.disabled = busy; el.main.appendChild(b); }
-    if (c.can('google')) { const b = btn('Google로 서명', 'btn google', () => go('google')); b.disabled = busy; el.main.appendChild(b); }
+    if (c.can('apple')) { const b = btn('\uF8FF Apple로 로그인', 'btn apple', () => go('apple')); b.disabled = busy; el.main.appendChild(b); }
+    if (c.can('google')) { const b = btn('Google로 로그인', 'btn google', () => go('google')); b.disabled = busy; el.main.appendChild(b); }
     el.main.appendChild(btn('게스트로 입장', 'btn plain', () => { rename(el.name.value); panel(false); }));
     el.msg.textContent = note;
   } else {

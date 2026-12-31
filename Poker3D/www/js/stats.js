@@ -43,6 +43,7 @@ const Stats = window.Stats = {
   load(hot) { let old = null; try { old = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {} S = take(old || hot); },
 };
 /* ───────────── 화면 ───────────── */
+const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const row = (a, b, sub) => '<div><dt>' + a + '</dt><dd>' + b + (sub ? '<small>' + sub + '</small>' : '') + '</dd></div>';
 const W = 320, H = 92;
 function graph() {
@@ -60,7 +61,7 @@ function draw(el) {
   if (g) h += '<h3>손익 흐름</h3>' + g.svg + '<p class="fine" id="grTxt">캐시 게임 ' + fmt(st.cash) + '판</p>';
   h += '<h3>내 스타일</h3><dl class="kv">' + row('참여율', pct(st.vpip, st.hands), st.hands < 30 ? '30판부터 정확' : v > 0.4 ? '많이 들어가는 편' : v < 0.18 ? '아주 가려서 들어감' : '알맞은 편')
     + row('먼저 올린 판', pct(st.pfr, st.hands)) + row('쇼다운에서 이김', pct(st.sdw, st.sd), st.sd ? st.sd + '번 중' : '') + row('봇 계산과 맞은 결정', pct(st.good, st.dec), st.dec ? st.dec + '번 중' : '') + '</dl>';
-  h += '<h3>기록</h3><dl class="kv">' + row('제일 크게 딴 판', st.best ? '+' + fmt(st.best) : '–', st.bestN) + row('제일 크게 잃은 판', st.worst ? '−' + fmt(st.worst) : '–')
+  h += '<h3>기록</h3><dl class="kv">' + row('제일 크게 딴 판', st.best ? '+' + fmt(st.best) : '–', esc(st.bestN)) + row('제일 크게 잃은 판', st.worst ? '−' + fmt(st.worst) : '–')
     + row('토너먼트', st.tn ? st.tn + '번' : '–', st.tn ? '우승 ' + st.tw + '번 · 상금권 ' + st.ti + '번' : '') + '</dl>';
   if (st.tours.length) h += '<p class="fine">최근 순위 ' + st.tours.slice().reverse().map(t => t[0] + '위/' + t[1] + '명').join(' · ') + '</p>';
   if (ps.length) h += '<h3>지금 상대</h3><dl class="kv" id="foes"></dl>' + (ps.some(p => (p.seenBy || 0) < SEEN) ? '<p class="fine">스타일은 ' + SEEN + '판부터</p>' : '');
