@@ -2036,19 +2036,17 @@ function openBox(o, own) {
 /* 탈락·우승: 결과를 읽을 틈을 준 뒤 장면 위로 조용히 올라오는 카드. 반환 'rebuy' | 'new' | 'cash'. bare = 이 테이블에서 잃은 것이 아니라 다른 데서 빈손으로 와 앉았다 */
 function endDialog(bust, swap, bare) {
   if (askOff) askOff(false);
-  const st = G.stats, o = {}, sb = i => STAKES[i].sb + '/' + STAKES[i].bb;
+  const o = {}, sb = i => STAKES[i].sb + '/' + STAKES[i].bb;
   if (T.on) {
     const place = bust ? T.place : 1, itm = place <= T.paid;
     o.title = !bust ? '토너먼트 우승!' : itm ? T.entrants + '명 중 ' + place + '위!' : T.entrants + '명 중 ' + place + '위로 탈락';
-    o.text = (bust ? '블라인드 ' + fmt(SB) + '/' + fmt(BB) + ' · ' : '') + (itm ? '' : '상금 ' + T.paid + '위까지 · ') + '지갑 ' + fmt(Wallet.cash);
-    o.stats = [itm ? ['상금', '+' + fmt(G.prize(place))] : ['순위', place + ' / ' + T.entrants], ['친 판', st.hands], ['이긴 판', st.won]];
+    o.text = (bust ? '블라인드 ' + fmt(SB) + '/' + fmt(BB) + ' · ' : '') + (itm ? '상금 +' + fmt(G.prize(place)) + ' · ' : '') + '지갑 ' + fmt(Wallet.cash);
     const short = Wallet.cash < FEE;
     o.main = swap ? [window.Lounge && Lounge.wanted ? '일어나기' : '캐시 게임 시작', 'new'] : [short ? '지갑 채우고 새 토너먼트' : '새 토너먼트 · 참가비 ' + fmt(FEE), 'new']; o.alt = swap ? null : [(Wallet.pick(STAKES[0].bb) ? '' : '지갑 채우고 ') + '캐시 게임으로', 'cash'];
   } else {
     const i = seatFor(stake), bb = buyAt(i), list = Wallet.options(bb), lo = Wallet.range(STAKES[0].bb)[0]; buyAmt = swap ? 0 : Wallet.pick(bb);
     o.title = bare ? '칩이 없어요' : '칩을 다 잃었어요';
     o.text = '지갑 ' + fmt(Wallet.cash) + (swap ? '' : !list.length ? (Wallet.cash ? ' · 최소 바이인 ' + fmt(lo) : '') + ' · 채우기 +' + fmt(Wallet.START) : i !== stake ? ' · ' + sb(i) + ' 테이블로' : bb !== BB ? ' · 블라인드 처음부터' : '');
-    o.stats = [['친 판', st.hands], ['이긴 판', st.won], ['가장 크게 딴 판', st.best > 0 ? '+' + fmt(st.best) : '–']];
     o.buy = swap ? [] : list; o.buyText = n => fmt(n) + '칩 받고 계속';
     o.main = swap ? ['토너먼트 시작', 'new'] : [list.length ? o.buyText(buyAmt) : '지갑 채우고 계속', 'rebuy']; o.alt = swap ? null : ['처음부터 새 게임', 'new'];
   }
