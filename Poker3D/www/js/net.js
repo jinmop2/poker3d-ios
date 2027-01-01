@@ -300,7 +300,7 @@ const Net = window.Net = {
       const n = P3D.seats.length; const o = S.old, b = o && o.b, tb = o && Array.isArray(o.tb) && o.tb.length === n ? o.tb : []; S.sat = tb;      // tb = 자리마다 상대의 칩, 친구는 열쇠(앉던 자리로 돌아온다)
       S.table = Array.from({ length: n }, (_, i) => ({ kind: 'bot', chips: int(tb[i], 1, 1e9) ? tb[i] : BUY }));
       S.table[P3D.place] = { kind: 'me', chips: o ? o.me : BUY, name: myName() };
-      if (o) { g.handNo = o.no; X.blind(b.sb, b.bb, b.lv, b.into, b.bs); }
+      if (o) { g.handNo = o.no; X.blind(b.sb, b.bb, b.lv, b.into, b.bs); } else if (S.bs) X.blind(g.SB, g.BB, 0, 0, S.bs);
       mark(); advertise(); g.toast(o ? '방 다시 열림' : '방 열림');
     } else g.toast('다음 판부터 참가');
     g.updateHUD(); draw(); P3D.emit('party', { on: true });
@@ -328,7 +328,7 @@ const Net = window.Net = {
           continue;
         }
         const sat = S.sat.indexOf(p.s.pk), free = empty(sat) ? sat : T.map((t, i) => i).filter(empty).sort((a, b) => Math.abs(a - T.length / 2) - Math.abs(b - T.length / 2))[0];
-        if (free === undefined) continue;
+        if (free === undefined || T.filter(t => t.kind === 'me' || t.kind === 'peer').length >= (S.cap || T.length)) continue;      // 자리가 없거나 정한 인원이 찼다
         /* 맡겨 둔 칩과 앉던 자리는 그 열쇠의 주인임을 보인 사람에게만 돌려준다. 증명이 아직 오는 중이면 한 판 기다린다(증명을 모르는 옛 버전은 새로 받는다) */
         const ok = sealed(p), k = S.track[p.peer];
         if (!ok && S.bank[p.s.pk] > 0 && !(k && Date.now() - k.t0 > 6000)) continue;
@@ -336,7 +336,10 @@ const Net = window.Net = {
         g.logLine(name + ' 참가', 'h'); g.toast(name + ' 참가');
       }
       const alone = T.filter(t => t.kind === 'me' || t.kind === 'peer').length < 2;
-      for (const t of T) if (t.kind === 'bot' || t.kind === 'none') { const k = S.bots || alone ? 'bot' : 'none'; if (t.kind !== k) { t.kind = k; t.chips = BUY; } }
+      /* 봇은 정한 인원까지만(혼자면 적어도 하나). 내 맞은편에 가까운 자리부터 앉힌다 */
+      const hum = T.filter(t => t.kind === 'me' || t.kind === 'peer').length, nb = S.bots || alone ? Math.max(alone ? 1 : 0, Math.min(T.length, S.cap || T.length) - hum) : 0;
+      const far = i => Math.abs(((i - me + T.length) % T.length) - T.length / 2), open = T.map((t, i) => i).filter(i => T[i].kind === 'bot' || T[i].kind === 'none').sort((a, b) => far(a) - far(b) || a - b);
+      open.forEach((i, j) => { const t = T[i], k = j < nb ? 'bot' : 'none'; if (t.kind !== k) { t.kind = k; t.chips = BUY; } });
       T.forEach((t, c) => {
         const p = at(c); if (t.kind !== 'none' && t.chips <= 0) { t.chips = BUY; if (t.kind !== 'bot' && p.chips <= 0) g.logLine((t.kind === 'me' ? '나' : t.name) + ' ' + g.fmt(BUY) + '칩 다시 받음', 'dimmed'); }
         p.net = t.kind; p.peer = t.peer || null; X.seat(p, t.kind === 'none' ? 0 : t.chips, t.kind === 'peer' ? t.name : t.kind === 'me' ? X.NAMES[p.id] : uniq(X.NAMES[p.id], people(t)));
@@ -492,7 +495,7 @@ document.addEventListener('visibilitychange', () => { awake(); if (S && !S.ended
 /* 치던 방을 적어 둔다: 다른 앱에 간 사이 페이지가 지워졌거나 새로고침했으면 참가자는 그 방으로 다시 들어가고, 방장은 칩과 블라인드 그대로 다시 연다 */
 function mark() {
   const o = { ep: S.ep, at: Date.now() }, g = G(); if (net) o.on = net.code;
-  if (S.role === 'host') { const bank = Object.assign({}, S.bank); for (const t of S.table) if (t.kind === 'peer' && t.ok) bank[t.pk] = t.chips; Object.assign(o, { seq: S.seq, me: S.table.find(t => t.kind === 'me').chips, bank, bots: S.bots, tb: S.table.map(t => t.kind === 'peer' ? t.pk : t.kind === 'bot' ? t.chips : 0), no: g.handNo, b: Object.assign(g._net.blindNow(), { sb: g.SB, bb: g.BB }) }); }
+  if (S.role === 'host') { const bank = Object.assign({}, S.bank); for (const t of S.table) if (t.kind === 'peer' && t.ok) bank[t.pk] = t.chips; Object.assign(o, { seq: S.seq, me: S.table.find(t => t.kind === 'me').chips, bank, bots: S.bots, cap: S.cap, tb: S.table.map(t => t.kind === 'peer' ? t.pk : t.kind === 'bot' ? t.chips : 0), no: g.handNo, b: Object.assign(g._net.blindNow(), { sb: g.SB, bb: g.BB }) }); }
   store.set(RM, JSON.stringify(o));
 }
 async function back() {
@@ -511,7 +514,7 @@ async function start(role, ep, old) {
   if (g.tourney.on || g.ticket) { note = '토너먼트 끝난 뒤에 가능'; draw(); return; }
   Net.busy = true; note = '연결하는 중'; draw();
   let chan; try { chan = await open('g' + ep); } catch (e) { note = '연결 안 됨 · 잠시 뒤 다시'; Net.busy = false; draw(); return; }
-  S = { role, ep, chan, old, seq: old ? old.seq + 1000 : 0, out: [], seen: {}, track: {}, box: {}, ask: {}, inbox: [], last: -1, gap: true, waits: new Set(), ended: '', table: null, bank: old ? old.bank : {}, bots: !old || !!old.bots, hostAt: Date.now(), nLive: -1, tk: [], tkNo: 0, tkAt: 0, tkT: 0, nick: {}, heard: new Set(), pace: {}, crowd: '' };
+  S = { role, ep, chan, old, seq: old ? old.seq + 1000 : 0, out: [], seen: {}, track: {}, box: {}, ask: {}, inbox: [], last: -1, gap: true, waits: new Set(), ended: '', table: null, bank: old ? old.bank : {}, bots: old ? !!old.bots : SET.bots, cap: old && int(old.cap, 2, 9) ? old.cap : SET.cap, bs: old ? '' : SET.blinds, hostAt: Date.now(), nLive: -1, tk: [], tkNo: 0, tkAt: 0, tkT: 0, nick: {}, heard: new Set(), pace: {}, crowd: '' };
   want = role; Net.busy = false; note = ''; if (role === 'guest') mark(); publish(); chan.on(receive);
   if (g.opts.mode === 'tourney') g.choose('cash');
   /* 지금 하던 것을 마무리하고 옮긴다: 다른 게임이면 일어나고, 판 도중이면 폴드하고, 쉬는 중이면 바로 */
@@ -539,6 +542,22 @@ function build() {
 function panel(on) { if (!box) build(); box.hidden = on === false; if (fr()) Friends.watch(on !== false); if (on !== false) { el.key = ''; el.fail = false; if (!net) connect(); draw(); } }
 /* 카드를 쥐고 있으면 한 번 더 눌러야 폴드하고 옮긴다(다른 게임으로 갈 때와 같다). id = 어느 단추인가 */
 let sure = '', sureT = 0;
+/* 방 설정: 테이블(5·9인), 인원(사람과 봇을 합친 수), 블라인드 속도, 빈자리 봇. 방을 열 때 한 화면에서 고르고, 다음에도 그대로 */
+const SET = (() => { let o = null; try { o = JSON.parse(store.get('p3d.roomset') || 'null'); } catch (e) {} o = o && typeof o === 'object' ? o : {};
+  const seats = o.seats === 9 ? 9 : 5; return { seats, cap: int(o.cap, 2, seats) ? o.cap : seats, blinds: ['fixed', 'deep', 'regular', 'turbo'].includes(o.blinds) ? o.blinds : 'fixed', bots: o.bots !== false }; })();
+const BL = { fixed: '고정', deep: '천천히', regular: '보통', turbo: '빠르게' };
+const setLine = o => o.cap + '명 · ' + o.seats + '인 테이블 · 10/20 ' + BL[o.blinds] + (o.bots ? ' · 봇 채움' : '');
+function setupRows(go) {
+  const seg = (name, list, cur, pick) => { el.main.appendChild(mk('h3', 'sub', name)); const r = mk('div', 'seg'); r.setAttribute('role', 'radiogroup'); r.setAttribute('aria-label', name);
+    for (const [v, t] of list) { const b = btn(t, '', () => { pick(v); if (SET.cap > SET.seats) SET.cap = SET.seats; store.set('p3d.roomset', JSON.stringify(SET)); el.key = ''; draw(); }); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', v === cur); r.appendChild(b); } el.main.appendChild(r); };
+  seg('테이블', [[5, '5인'], [9, '9인']], SET.seats, v => { if (SET.cap === SET.seats) SET.cap = v; SET.seats = v; });
+  seg('인원', Array.from({ length: SET.seats - 1 }, (_, i) => [i + 2, String(i + 2)]), SET.cap, v => { SET.cap = v; });
+  seg('블라인드 10/20', Object.entries(BL), SET.blinds, v => { SET.blinds = v; });
+  seg('빈자리', [[true, '봇으로 채우기'], [false, '비워 두기']], SET.bots, v => { SET.bots = v; });
+  const r = mk('div', 'row'); r.append(btn('뒤로', 'btn', () => { el.setup = null; el.key = ''; draw(); }), btn('방 열기', 'btn next', () => { const f = el.setup; el.setup = null; el.key = ''; G().setOpt('seats', SET.seats); f(); })); el.main.appendChild(r);
+  el.msg.textContent = setLine(SET) + ' · 시작 2,000칩';
+}
+const setup = f => { el.setup = f; el.key = ''; draw(); };
 function move(id, f) {
   clearTimeout(sureT); if (!Lounge.here && !G().waitNext && G().atStake() && sure !== id) { sure = id; sureT = setTimeout(() => { sure = ''; draw(); }, 5000); return draw(); }
   sure = ''; if (el.name.value) store.set(NM, clean(el.name.value)); f();
@@ -549,10 +568,11 @@ function draw() {
   if (!box || box.hidden) return;
   const rooms = lobby ? lobby.list().map(p => p.s && p.s.host).filter(h => h && /^[a-z0-9]{4,20}$/.test(h.ep) && int(h.n, 2, 9) && int(h.c, 1, 9)) : [];
   const who = S && S.role === 'host' ? guests().map(p => clean(p.s.nm)) : [], h = S && S.role === 'guest' ? hostPeer() : null, crowd = S && !S.ended && fr() ? mates().map(p => p.s.fc).join() : '';
-  const key = JSON.stringify([!!lobby, !!tried, el.fail, S && S.role, S && S.ended, want, S && S.bots, rooms, who, h && h.s.nm, note, Net.busy, sure, net && net.code, !!cloud(), fr() && Friends.rev, el.edit, crowd]); if (key === el.key) return;
+  const key = JSON.stringify([!!el.setup, !!lobby, !!tried, el.fail, S && S.role, S && S.ended, want, S && S.bots, rooms, who, h && h.s.nm, note, Net.busy, sure, net && net.code, !!cloud(), fr() && Friends.rev, el.edit, crowd]); if (key === el.key) return;
   if ((el.code && document.activeElement === el.code) || (el.fcode && document.activeElement === el.fcode)) return;      // 코드를 적는 중에는 다시 그리지 않는다(자판이 내려간다)
   el.key = key;
   el.main.textContent = '';
+  if (el.setup && !S) return setupRows();
   const line = (t, s, b) => { const r = mk('div', 'row'), l = mk('span', 'lb', t); if (s) l.appendChild(mk('small', '', s)); r.appendChild(l); if (b) r.appendChild(b); el.main.appendChild(r); };
   if (S && !S.ended) {
     if (S.role === 'host') {
@@ -567,7 +587,7 @@ function draw() {
       sure = ''; Net.leave(); panel(false);
     }));
     if (net) friendRows(true);
-    el.msg.textContent = sure === 'bye' ? '친구 판도 함께 끝남' : note || '시작 2,000칩 · 차례 45초 · 내 칩은 그대로';
+    el.msg.textContent = sure === 'bye' ? '친구 판도 함께 끝남' : note || (S.role === 'host' ? (S.cap || P3D.seats.length) + '명 · ' : '') + '시작 2,000칩 · 차례 45초 · 내 칩은 그대로';
     return;
   }
   if (!lobby && cloud()) { onlineRows(); friendRows(false); el.msg.textContent = note || '코드를 친구에게 알려 주기'; return; }
@@ -581,7 +601,7 @@ function draw() {
   for (const r of rooms) line(clean(r.nm) + '의 방', r.c + '명 · ' + r.n + '인 테이블', btn(sure === r.ep ? '폴드하고 참가' : '참가', 'btn next', () => move(r.ep, () => start('guest', r.ep))));
   if (net) codeLine(btn('나가기', 'btn', offline));
   if (!rooms.length) line(net ? '이 코드에 열린 방 없음' : app ? '가까이에 열린 방 없음' : '열린 방 없음');
-  el.main.appendChild(btn(sure === 'new' ? '폴드하고 방 만들기' : app ? '가까이 방 만들기' : '방 만들기', rooms.length || app ? 'btn' : 'btn next', () => move('new', () => start('host', rid()))));
+  el.main.appendChild(btn(sure === 'new' ? '폴드하고 방 만들기' : app ? '가까이 방 만들기' : '방 만들기', rooms.length || app ? 'btn' : 'btn next', () => move('new', () => setup(() => start('host', rid())))));
   if (net && cloud()) friendRows(false);
   el.msg.textContent = sure ? '한 번 더 누르면 폴드' : note || (net ? '친구에게 코드 알려 주기' : app ? '멀리 있는 친구는 온라인 방 · 옆에 있으면 가까이' : Net.way === 'near' ? '가까이: 와이파이 또는 블루투스 켜기' : '친구에게 이 페이지 공유');
 }
@@ -598,7 +618,7 @@ function friendRows(inRoom) {
     if (el.edit) b = btn('삭제', 'btn', () => F.remove(f.c));
     else if (inRoom) b = here.has(f.c) || f.rc === net.code ? null : f.on ? btn(f.sent ? '초대함' : '초대', 'btn', () => F.invite(f.c)) : null;
     else if (f.rc) b = btn(sure === 'j' + f.c ? '폴드하고 참가' : '참가', 'btn next', () => move('j' + f.c, () => joinCode(f.rc)));
-    else if (f.on) b = btn(sure === 'i' + f.c ? '폴드하고 초대' : '초대', 'btn', () => move('i' + f.c, () => hostNew(f.c)));
+    else if (f.on) b = btn(sure === 'i' + f.c ? '폴드하고 초대' : '초대', 'btn', () => move('i' + f.c, () => setup(() => hostNew(f.c))));
     row(f.n, inRoom && (here.has(f.c) || f.rc === net.code) ? '같은 방' : f.rc ? '방에 있음' : f.on ? '접속 중' : '꺼짐', b, 'fr' + (f.on ? ' on' : ''));
   }
   for (const a of F.asks) row(a.n, '나를 친구로 추가함', btn('추가', 'btn', () => F.add(a.c, a.n)), 'fr');
@@ -623,7 +643,7 @@ function onlineRows() {
     el.code.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') el.code.blur(); });
   }
   const r = mk('div', 'row'); r.append(el.code, btn(sure === 'code' ? '폴드하고 참가' : '코드로 참가', 'btn', () => { const c = el.code.value; if (!/^\d{6,8}$/.test(c)) { note = '코드 8자리'; el.key = ''; return draw(); } move('code', () => joinCode(c)); }));
-  el.main.appendChild(btn(sure === 'onew' ? '폴드하고 방 만들기' : '온라인 방 만들기', 'btn next', () => move('onew', async () => { if (await online(Cloud.newCode())) start('host', rid()); })));
+  el.main.appendChild(btn(sure === 'onew' ? '폴드하고 방 만들기' : '온라인 방 만들기', 'btn next', () => move('onew', () => setup(async () => { if (await online(Cloud.newCode())) start('host', rid()); }))));
   el.main.appendChild(r);
 }
 })();
