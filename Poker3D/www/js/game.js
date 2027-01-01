@@ -337,9 +337,10 @@ function updateHUD() {
     const t = p.tag, nm = t.children[0], ch = t.children[1], act = t.children[2], hc = t.children[3], eq = t.children[4];
     /* 패를 깐 뒤에는 칩 줄 대신 카드와 족보를 보여 준다(이름표 키가 늘지 않게). 딴 금액은 이름 옆에 */
     const fm = p.folded && p.inHand && !p.won && p.foldAt > 0 && performance.now() - p.foldAt < FOLDMS;      // 막 접었다: 이름 자리에 FOLD 가 잠깐 뜨고 이름표가 사라진다
-    const dirty0 = setText(nm.firstChild, fm ? 'FOLD' : who(p));
+    const dirty0 = false;
     const cls = 'tag' + (G.turn === p.seat ? ' turn' : '') + (fm ? ' fm' : p.folded && p.inHand ? ' folded' : '') + (p.won ? ' win' : '') + (p.shown ? ' show' : '') + (p.tilt >= 0.5 ? ' tilt' : '') + (p.net === 'peer' ? ' friend' : '') + (p.out ? ' out' : '') + (p.veil ? ' under' : '') + (p.lane ? P3D.laneOf(p.seat) && P3D.laneOf(p.seat).rows > 2 ? ' lane one' : ' lane' : p.dock ? ' dock ' + (p.dock < 0 ? 'l' : 'r') : p.lowTag ? ' low' : '');
     let dirty = dirty0;
+    if (fm && !t._fx) { t._fx = 1; t.style.setProperty('--fx', ((p.drawX || 0) + (p.tagW || 80) / 2 < innerWidth / 2 ? -1 : 1) * 90 + 'px'); } else if (!fm) t._fx = 0;      // 화면 가까운 쪽 옆으로 빠진다
     if (t._c !== cls) { t._c = cls; t.className = cls; dirty = true; }
     const d = btn && H.dealer === p.seat && p.inHand;
     if (nm.children[1].hidden === d) { nm.children[1].hidden = !d; dirty = true; }
@@ -348,7 +349,7 @@ function updateHUD() {
     const bl = p.actKind === 'blind' && !p.won;                       // 블라인드는 딜러 표시처럼 이름 옆에 작게
     dirty = setText(nm.children[5], bl ? p.lastAction[0] === '스' ? 'SB' : 'BB' : '') || dirty;
     const tc = G.turn === p.seat && H && !handOver && !p.isHuman ? H.legal(p.seat).toCall : 0;      // 차례인 사람: 콜하려면 얼마인가
-    dirty = setText(act, p.won ? '' : tc > 0 ? fmt(tc) + ' to call' : bl ? '' : p.lastAction) || dirty;
+    dirty = setText(act, p.won ? '' : fm ? 'FOLD' : tc > 0 ? fmt(tc) + ' to call' : bl ? '' : p.lastAction) || dirty;
     const ak = 'act ' + (tc > 0 ? 'tocall' : p.actKind || '');
     if (act.className !== ak) { act.className = ak; dirty = true; }
     let shown = p.lane ? '' : p.shown;                         // 보드 옆의 패는 카드가 바로 곁에 있다: 족보만
@@ -1566,7 +1567,7 @@ function actionLabel(r) {
   return (r.allIn ? '올인 ' : r.opened ? '벳 ' : '레이즈 ') + fmt(r.to);
 }
 /* 방송 자막처럼: 액션이 나오는 순간 그 사람 이름표 위에 굵은 글자가 떴다 사라진다(RAISE 금액 · ALL-IN · CALL · CHECK). 폴드는 이름 자리에 FOLD */
-const FOLDMS = 1100;
+const FOLDMS = 1200;
 function popAction(p, r) {
   if (r.type === 'fold') { p.foldAt = performance.now(); setTimeout(updateHUD, FOLDMS + 40); return; }
   if (!p.tag || p.isHuman && !p.lane) return;
@@ -1575,7 +1576,8 @@ function popAction(p, r) {
   el.className = 'pop ' + (all ? 'allin' : r.type);
   const b = document.createElement('b'); b.textContent = all ? 'ALL-IN' : r.type === 'check' ? 'CHECK' : r.type === 'call' ? 'CALL' : r.opened ? 'BET' : 'RAISE'; el.appendChild(b);
   if (r.type !== 'check' && r.to > 0) { const s = document.createElement('span'); s.textContent = fmt(r.to); el.appendChild(s); }
-  p.tag.appendChild(el); setTimeout(() => el.remove(), 1700);
+  el.style.setProperty('--fx', ((p.drawX || 0) + (p.tagW || 80) / 2 < innerWidth / 2 ? -1 : 1) * 80 + 'px');
+  p.tag.appendChild(el); setTimeout(() => el.remove(), 1500);
 }
 function noteAction(p, r) {
   popAction(p, r);
