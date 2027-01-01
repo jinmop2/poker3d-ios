@@ -1,0 +1,71 @@
+/* rank.js — 폰 앱 '순위': 뱅크롤(지갑 + 테이블 위 칩) 순위. 친구 · 전체 · 주간(이번 주에 불린 칩).  전역: Rank
+ * 아이폰 앱의 온라인(Cloud.on)에서만 켜진다. 서버에는 rank/<계정> = { n 닉네임, b 뱅크롤, w 이번 주에 불린 칩, wk 주 번호, fc 친구 코드, at } 한 줄만 둔다.
+ *   Rank.push()  내 줄을 새로 적는다(판이 끝날 때, 1분에 한 번까지)      Rank.week  이번 주 번호 */
+const Rank = (() => {
+'use strict';
+const C = () => window.Cloud && Cloud.on ? Cloud : null, fmt = n => Math.round(n).toLocaleString('ko-KR');
+const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const clean = s => String(s == null ? '' : s).normalize('NFC').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 8) || '손님';
+const week = () => Math.floor((Date.now() / 864e5 + 3) / 7);                 // 월요일(UTC)에 바뀐다
+const myName = () => { try { return clean(localStorage.getItem('p3d.name')); } catch (e) { return '손님'; } };
+let wkBase = null, last = 0, lastKey = '';
+function mine() {
+  const c = C(), b = c ? c.worth() : -1; if (b < 0) return null;
+  const wk = week(); if (!wkBase) wkBase = Phone.store('rank') || {};
+  if (wkBase.wk !== wk || typeof wkBase.b !== 'number') { wkBase = { wk, b }; Phone.store('rank', wkBase); }
+  return { n: myName(), b, w: b - wkBase.b, wk, fc: window.Friends && Friends.on && Friends.code || '' };
+}
+async function push(force) {
+  const c = C(), m = mine(); if (!c || !m || !c.user) return false;
+  const key = JSON.stringify(m); if (!force && (key === lastKey || Date.now() - last < 60000)) return false;
+  last = Date.now(); const r = await c.db('PUT', 'rank/' + c.user.uid, Object.assign({ at: c.NOW }, m)); if (r.ok) lastKey = key; return r.ok;
+}
+const rows = j => Object.entries(j && typeof j === 'object' ? j : {}).map(([u, v]) => v && typeof v === 'object' ? { u, n: clean(v.n), b: +v.b || 0, w: +v.w || 0, wk: v.wk | 0, fc: String(v.fc || '') } : null).filter(Boolean);
+const cache = {};
+async function load(tab) {
+  const c = C(); if (!c) return null; const k = cache[tab]; if (k && Date.now() - k.t < 30000) return k.l;
+  await c.guest(); await push(true);
+  let l = [];
+  if (tab === 'all') l = rows((await c.db('GET', 'rank', undefined, 'orderBy=%22b%22&limitToLast=50')).json).sort((a, b) => b.b - a.b);
+  else if (tab === 'week') { const wk = week(); l = rows((await c.db('GET', 'rank', undefined, 'orderBy=%22w%22&limitToLast=80')).json).filter(r => r.wk === wk).sort((a, b) => b.w - a.w).slice(0, 50); }
+  else {
+    const fs = window.Friends && Friends.on ? Friends.list : [], got = await Promise.all(fs.map(f => c.db('GET', 'rank', undefined, 'orderBy=%22fc%22&equalTo=%22' + f.c + '%22&limitToFirst=1')));
+    got.forEach((r, i) => { const x = rows(r.json)[0]; if (x) { x.n = fs[i].n || x.n; l.push(x); } });
+    const m = mine(); if (m && c.user) l.push(Object.assign({ u: c.user.uid }, m)); l.sort((a, b) => b.b - a.b);
+  }
+  cache[tab] = { t: Date.now(), l }; return l;
+}
+if (window.Phone) {
+  Phone.css(`.rk{flex:1;min-height:0;display:flex;flex-direction:column}.rk .tabs{display:flex;gap:6px;padding:8px 16px 6px}
+.rk .tabs button{flex:1;min-height:40px;border:1px solid var(--ph-line);border-radius:20px;background:transparent;color:var(--ph-sub);font:600 14px/1 var(--body);cursor:pointer}
+.rk .tabs button[aria-selected="true"]{background:var(--ph-accent);border-color:transparent;color:#1b1512}
+.rk ol{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;list-style:none;margin:0;padding:0 16px 14px}
+.rk li{display:flex;align-items:baseline;gap:10px;padding:11px 4px;border-top:1px solid var(--ph-line);font-variant-numeric:tabular-nums}.rk li:first-child{border-top:0}
+.rk li i{width:2.2em;font-style:normal;color:var(--ph-sub);font-size:13.5px}.rk li b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.rk li span{font-weight:600}.rk li.me{color:var(--ph-accent)}.rk li.me i{color:inherit}.rk .none{padding:26px 4px;color:var(--ph-sub);text-align:center}`);
+  let tab = 'friends', seq = 0;
+  Phone.add({
+    id: 'rank', name: '순위', tint: '#6a4fa0', order: 40,
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 20V10M12 20V4M16 20v-7M4 20h16"/></svg>',
+    hidden: () => !C(),
+    open(el) {
+      const w = mk('div', 'rk'), tabs = mk('div', 'tabs'), ol = mk('ol'), bs = {}; tabs.setAttribute('role', 'tablist'); w.append(tabs, ol); el.append(w);
+      const show = async t => {
+        tab = t; const my = ++seq; for (const k in bs) bs[k].setAttribute('aria-selected', k === t);
+        ol.textContent = ''; ol.append(mk('li', 'none', '불러오는 중'));
+        const l = await load(t), c = C(), me = c && c.user && c.user.uid; if (my !== seq || !ol.isConnected) return;
+        ol.textContent = '';
+        if (!l) { ol.append(mk('li', 'none', '연결 안 됨')); return; }
+        if (!l.length || t === 'friends' && l.length < 2) ol.append(mk('li', 'none', t === 'friends' ? '친구를 추가하면 여기에 보여요' : '아직 없음'));
+        l.forEach((r, i) => { const li = mk('li', r.u === me ? 'me' : ''), v = t === 'week' ? r.w : r.b; li.append(mk('i', '', String(i + 1)), mk('b', '', r.n), mk('span', '', (t === 'week' && v > 0 ? '+' : '') + fmt(v))); ol.append(li); });
+        if (t !== 'friends' && me && !l.some(r => r.u === me)) { const m = mine(); if (m) { const li = mk('li', 'me'); li.append(mk('i', '', '–'), mk('b', '', m.n), mk('span', '', (t === 'week' && m.w > 0 ? '+' : '') + fmt(t === 'week' ? m.w : m.b))); ol.append(li); } }
+      };
+      for (const [k, n] of [['friends', '친구'], ['all', '전체'], ['week', '주간']]) { const b = bs[k] = mk('button', '', n); b.setAttribute('role', 'tab'); b.onclick = () => show(k); tabs.append(b); }
+      show(tab);
+    },
+  });
+}
+if (window.P3D && P3D.on) P3D.on('over', () => { push(); });
+return { push, load, get week() { return week(); }, _mine: mine };
+})();
+window.Rank = Rank;

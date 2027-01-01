@@ -906,7 +906,9 @@ const ASK = {
  * N 이 테이블 방(친구. 저장하지 않는다) · F 마지막 판의 사실 · U 지금 그려진 화면 */
 const NAME = { crew: '단골방', boss: '사장님', mom: '엄마', pal: '형민', bud: '희주' }, CREW = 6;
 let D = null, N = null, F = null, U = null, saveT = 0, last = 0;
-const G = () => Game.players, isSeat = id => id.slice(0, 2) === 'p:', nameOf = id => id === 'net' ? '이 테이블' : NAME[id] || id.slice(2), kindOf = id => isSeat(id) ? 'seat' : id;
+/* f:<친구 코드> = 진짜 친구와의 방(chat.js). 이름은 친구 목록의 것, 없으면 마지막으로 받은 이름 */
+const isFr = id => id.slice(0, 2) === 'f:', frOf = id => window.Friends && Friends.on ? Friends.list.find(f => f.c === id.slice(2)) : null, frName = id => { const f = frOf(id), r = D && D.rooms[id]; return f && f.n || r && r.n || '친구'; };
+const G = () => Game.players, isSeat = id => id.slice(0, 2) === 'p:', nameOf = id => id === 'net' ? '이 테이블' : isFr(id) ? frName(id) : NAME[id] || id.slice(2), kindOf = id => isSeat(id) ? 'seat' : id;
 const at = n => { const i = Game.players.findIndex(p => !p.isHuman && !p.out && p.net !== 'none' && p.net !== 'peer' && p.name === n); return i > 0 ? i : 0; };      // 지금 같은 테이블에 앉은 사람의 자리(없으면 0)
 const seatOf = i => P3D.seatNo(P3D.seats[i].place, P3D.seats.length);
 const dayOf = t => { const d = new Date(t); return d.getFullYear() * 1e4 + (d.getMonth() + 1) * 100 + d.getDate(); };
@@ -915,8 +917,8 @@ function load() {
   let d = null; try { d = Phone.store('talk'); } catch (e) {}
   D = blank(); if (!d || d.v !== 1 || !d.rooms) return;
   for (const id in d.rooms) {
-    const r = d.rooms[id], m = r && Array.isArray(r.m) ? r.m.filter(m => m && typeof m.x === 'string' && typeof m.w === 'string' && m.t > 0) : []; if (!r || !(NAME[id] || isSeat(id))) continue;
-    D.rooms[id] = { m: m.slice(-KEEP), un: Math.max(0, Math.min(99, r.un | 0)), at: m.length ? m[m.length - 1].t : 0, c: r.c && Array.isArray(r.c.l) ? r.c : null, s: r.s, h: r.h | 0 };
+    const r = d.rooms[id], m = r && Array.isArray(r.m) ? r.m.filter(m => m && typeof m.x === 'string' && typeof m.w === 'string' && m.t > 0) : []; if (!r || !(NAME[id] || isSeat(id) || isFr(id))) continue;
+    D.rooms[id] = { m: m.slice(-KEEP), un: Math.max(0, Math.min(99, r.un | 0)), at: m.length ? m[m.length - 1].t : 0, c: r.c && Array.isArray(r.c.l) ? r.c : null, s: r.s, h: r.h | 0 }; if (isFr(id) && typeof r.n === 'string') D.rooms[id].n = r.n.slice(0, 8);
   }
   D.q = (Array.isArray(d.q) ? d.q : []).filter(q => q && q.t > 0 && D.rooms[q.id] && (q.read || typeof q.x === 'string')).slice(-40); D.used = (Array.isArray(d.used) ? d.used : []).slice(-260);
   for (const id in D.rooms) if (!D.rooms[id].m.length && !D.q.some(q => q.id === id)) delete D.rooms[id];
@@ -1061,8 +1063,27 @@ function reply(id, a) {
 function send(id, x, chip) {
   x = String(x).replace(/\s+/g, ' ').trim().slice(0, MAX); if (!x) return false;
   if (id === 'net') { const s = N && window.Net && Net.say(x); if (!s) { if (U) U.tip('조금만 천천히'); return false; } put('net', '', s); if (U) U.sync('net'); return true; }
+  if (isFr(id)) return frSend(id, x, chip);
   const r = room(id), c = r.c ? r.c.l : []; r.c = null; r.p = null; put(id, '', x);
   reply(id, chip || same(c, x) || think(id, x)); if (U) U.sync(id); return true;
+}
+/* 친구 방: 글은 chat.js 로 보낸다. 입력 칸 위의 단추는 할 일(초대·참가, 차단, 신고) */
+let sureBlock = '';
+function frSend(id, x, chip) {
+  const c = id.slice(2), f = frOf(id), tip = t => { if (U) U.tip(t); };
+  if (chip && chip.act) {
+    if (chip.act === 'room') { const on = window.Net && Net.on && Net.code; if (on && f && !f.rc) { Friends.invite(c); tip('초대 보냄'); } else { try { Phone.close(); } catch (e) {} Net.panel(true); } return false; }
+    if (sureBlock !== chip.act + c) { sureBlock = chip.act + c; tip(chip.act === 'rep' ? '한 번 더 누르면 신고하고 차단' : '한 번 더 누르면 차단'); setTimeout(() => { if (sureBlock === chip.act + c) sureBlock = ''; }, 5000); return false; }
+    sureBlock = ''; if (chip.act === 'rep') Chat.report(c, room(id).m.filter(m => m.w && m.w !== '*').slice(-5).map(m => m.x).join(' / '));
+    Chat.block(c); delete D.rooms[id]; save(); if (U) { U.go(''); U.tip(chip.act === 'rep' ? '신고 접수 · 차단함' : '차단함'); } refresh(); return false;
+  }
+  if (!window.Chat || !f) { tip('친구 목록에 없는 사람'); return false; }
+  put(id, '', x); Chat.send(c, x).then(ok => { if (!ok) { put(id, '*', '보내지 못함'); if (U) U.sync(id); } }); if (U) U.sync(id); return true;
+}
+function frGot(m) {
+  const id = 'f:' + m.f, r = room(id); r.n = m.n; const name = frName(id); put(id, name, m.x); if (U) U.sync(id);
+  if (seeing(id) || D.mute || listed()) return;
+  try { Phone.notify({ app: 'talk', title: name, text: m.x.slice(0, 60), arg: { room: id, n: ++serial } }); } catch (e) {}
 }
 /* 입력 칸 위의 단추: 이어지는 답장, 없으면 그 사람에게 할 만한 말 셋 */
 const NETSAY = ['나이스 핸드', 'ㅋㅋㅋㅋ', '아깝다 ㅠㅠ', '잠깐만요', '한 잔 하고 올게요', '굿 게임'];
@@ -1072,6 +1093,7 @@ function fits(id, c) {
   return c === '1' ? k === 0 : c === '2' ? k > 0 && k < 7 : c === '3' ? Game.played > 5 : c === '4' ? !T : c === '5' ? T : c === '6' ? !T && net > 5 * Game.BB : c === '7' ? !T && net < 0 : true;
 }
 function chips(id) {
+  if (isFr(id)) { const f = frOf(id), on = window.Net && Net.on && Net.code; return [{ l: f && f.rc && !on ? '방에 참가' : on ? '이 방으로 초대' : '방 만들기', act: 'room' }, { l: '차단', act: 'block' }, { l: '신고', act: 'rep' }]; }
   const r = room(id); if (!r || pend(id).length) return [];
   if (r.c && r.c.l.length && now() - r.c.t < 3 * HOUR) return r.c.l;
   if (r.p && !r.p.every(l => fits(id, l.slice(-1)))) r.p = null;      // 그새 '방금' 이 지난 판이 되었다
@@ -1229,6 +1251,7 @@ Phone.css(`#phone .tk{flex:1;min-width:0;min-height:0;position:relative;display:
 .tk-now::-webkit-scrollbar,.tk-q::-webkit-scrollbar{display:none}
 #phone .tk .tk-now button{flex:0 0 66px;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12.5px;line-height:1.25;white-space:nowrap}
 .tk-now small{font-size:11px;color:var(--ph-sub);margin-top:-3px}
+#phone .tk .tk-head button.tk-add{width:auto;padding:0 12px;color:var(--ph-accent);font-size:13.5px}.tk-now small.on{color:#57c27a}
 .tk-f{flex:none;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;color:#f8f2e6;font:600 18px/1 var(--body)}
 .tk-f.g{grid-template-columns:22px 22px;grid-template-rows:22px 22px;gap:2px}
 .tk-f.g i{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font:600 10.5px/1 var(--body)}
@@ -1327,6 +1350,11 @@ function mount(el, first) {
       for (const [n, i] of ps) { const b = h('button'); b.append(face(n), h('span', '', n), h('small', '', seatOf(i) + '번')); b.setAttribute('aria-label', n + ' 님에게 톡 보내기'); b.onclick = () => u.go('p:' + n); s.append(b); }
       list.append(s);
     }
+    const fl = window.Friends && Friends.on ? Friends.list : null;
+    if (fl) {                                                  // 친구: 접속 중인 사람부터. 누르면 그 사람과의 방
+      const hd = h('div', 'tk-head'), add = h('button', 'tk-add', '친구 추가'); add.onclick = () => { try { Phone.close(); } catch (e) {} Net.panel(true); }; hd.append(h('span', '', '친구'), add); list.append(hd);
+      if (fl.length) { const s = h('div', 'tk-now'); for (const f of fl.slice().sort((a, b) => (b.on ? 1 : 0) - (a.on ? 1 : 0))) { const b = h('button'); b.append(face(f.n), h('span', '', f.n), h('small', f.on ? 'on' : '', f.rc ? '방에 있음' : f.on ? '접속 중' : '꺼짐')); b.setAttribute('aria-label', f.n + ' 님과 대화'); b.onclick = () => u.go('f:' + f.c); s.append(b); } list.append(s); }
+    }
     const ids = Object.keys(D.rooms).filter(id => D.rooms[id].m.length).sort((a, b) => D.rooms[b].at - D.rooms[a].at); if (N) ids.unshift('net');
     for (const id of ids) {
       const r = room(id), b = h('button', 'tk-row' + (u.wide && u.id === id ? ' on' : '')), t = h('span', 'tk-w'), s = h('div'), w = typer(id), m = r.m.filter(m => m.w !== '*').pop(), group = id === 'crew' || id === 'net';
@@ -1363,7 +1391,7 @@ function mount(el, first) {
     if (dots) { dots.remove(); dots = null; }
     if (w) { dots = h('div', 'tk-m'); const c = h('div'), d = h('div', 'tk-dots'); d.append(h('i'), h('i'), h('i')); d.setAttribute('aria-label', '입력 중'); if (id === 'crew') c.append(h('small', '', w)); c.append(d); dots.append(face(w), c); box.append(dots); }
     const l = chips(id), key = l.map(k => k.l).join('|');
-    if (quick._k !== key) { quick._k = key; quick.textContent = ''; quick.hidden = !l.length; quick.scrollLeft = 0; for (const k of l) { const b = h('button', '', k.l); b.onmousedown = e => e.preventDefault(); b.onclick = () => { send(id, k.l, k.a ? k : null); }; quick.append(b); } quick.classList.remove('one'); quick.classList.toggle('one', quick.offsetHeight > 116); }
+    if (quick._k !== key) { quick._k = key; quick.textContent = ''; quick.hidden = !l.length; quick.scrollLeft = 0; for (const k of l) { const b = h('button', '', k.l); b.onmousedown = e => e.preventDefault(); b.onclick = () => { send(id, k.l, k.a || k.act ? k : null); }; quick.append(b); } quick.classList.remove('one'); quick.classList.toggle('one', quick.offsetHeight > 116); }
     if (stick) down();
   }
   const ready = () => { go.disabled = !input.value.trim(); };
@@ -1423,7 +1451,7 @@ Phone.add({
     if (!D.fed) furnish(); let id = U ? U.id : now() - keepAt < 180e3 ? keepId : '';      // 잠깐 내려놓았다 들면 보던 방 그대로
     const a = typeof arg === 'string' ? arg === lastArg && U ? null : { room: arg } : arg; lastArg = arg;
     if (a && a.room && !(a.n && used.has(a.n))) { if (a.n) used.add(a.n); id = a.room; }
-    if (U) U.off(); mount(el, id === 'net' ? N ? id : '' : NAME[id] || isSeat(id) ? id : '');
+    if (U) U.off(); mount(el, id === 'net' ? N ? id : '' : NAME[id] || isSeat(id) || isFr(id) ? id : '');
   },
   close() { if (U) { keepId = U.id; keepAt = now(); U.off(); } if (saveT) write(); },
   back() { if (!U || U.wide || !U.id) return false; U.go(''); return true; },
@@ -1444,6 +1472,7 @@ P3D.on('table', d => {
   if (scene([d.why], f, 9000)) { since = 0; gap = span(3, 5); }
 });
 P3D.on('party', d => party(d.on)); P3D.on('chat', heard);
+if (window.Chat) Chat.on(frGot); if (window.Friends) Friends.change(() => { if (U) U.sync(''); });
 addEventListener('pagehide', () => { if (saveT) write(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (saveT) write(); } else if (D.q.length) arm(); });
 load(); setTimeout(() => { arm(); refresh(); }, 3000);

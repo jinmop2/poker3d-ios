@@ -104,6 +104,7 @@ async function signOut() { await push(); A = null; saved = null; pending = null;
 async function remove() {
   const t = await token(); if (!t) return '인터넷 연결 확인';
   await req('DELETE', dbUrl('u/' + A.uid, t));
+  await req('DELETE', dbUrl('rank/' + A.uid, t)); { const fc = store.get('p3d.fc'); if (/^[a-z0-9]{8}$/.test(fc || '')) await req('DELETE', dbUrl('fc/' + fc, t)); }      // 순위 줄과 친구 코드의 주인 표시도 지운다
   const r = await req('POST', AUTH + 'delete' + KEYQ, { idToken: t });
   if (!r.ok && /CREDENTIAL_TOO_OLD|TOKEN_EXPIRED/.test(errOf(r))) return '다시 로그인한 뒤 삭제';
   if (!r.ok) return r.status ? '삭제 안 됨' : '인터넷 연결 확인';
@@ -166,6 +167,12 @@ async function peek(code, chan) {
   const out = [], m = r.json && typeof r.json === 'object' ? r.json : {};
   for (const p in m) { const v = m[p]; if (!v || typeof v.s !== 'string' || typeof v.at !== 'number' || Date.now() + skew - v.at > 15000) continue; try { const o = JSON.parse(v.s); if (o && typeof o === 'object') out.push({ peer: p, s: o }); } catch (e) { /* 망가진 줄 */ } }
   return out;
+}
+/* 자료 한 곳을 읽고 쓴다(순위·쪽지·신고: rank.js, chat). q = 'orderBy="b"&limitToLast=50' 같은 질의. → { ok, json } */
+async function db(method, path, body, q) {
+  if (!CF || !/^[a-z0-9_\/-]{1,120}$/i.test(path) || !await guest()) return { ok: false, json: null };
+  const t = await token(); if (!t) return { ok: false, json: null };
+  const r = await req(method, dbUrl(path, t) + (q ? '&' + q : ''), body); return { ok: r.ok, json: r.json };
 }
 /* 글 한 줄을 다른 앱으로 보낸다(공유 창). 공유 창이 없으면 복사한다. true = 창을 띄웠다 */
 function share(text) {
@@ -255,7 +262,7 @@ async function hub(code) {
 window.Cloud = {
   on: !!CF, can: kind => !!CF && !!native('auth') && (kind !== 'google' || !!CF.clientId),
   get user() { return A ? { uid: A.uid, kind: A.kind } : null; }, get saved() { return saved; },
-  guest, signIn, signOut, remove, push, pull, hub, worth, post, peek, share,
+  guest, signIn, signOut, remove, push, pull, hub, worth, post, peek, share, db, NOW,
   watch(f) { fns.push(f); },
   newCode() { const a = new Uint32Array(1); crypto.getRandomValues(a); return String(10000000 + a[0] % 90000000); },      // 8자리: 아무 번호나 넣어 남의 방을 찾기 어렵게
 };
