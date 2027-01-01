@@ -129,16 +129,17 @@ async function broke(min) {
     if (filled) note('지갑 +' + fmt(filled), 'up');
     else if (!o.length && !p.chips && Wallet.cash > 0) note('최소 바이인 ' + fmt(Wallet.range(Game.wantBB)[0]) + ' · 지갑 ' + fmt(Wallet.cash), had ? 'down' : 'mine');      // 지갑에 돈이 있는데 왜 채우라는지
     else note((p.chips ? '남은 칩 ' + fmt(p.chips) + ' · 한 판에 ' + fmt(min) + '부터' : had ? '칩을 다 잃었어요' : '칩 없음') + ' · 지갑 ' + fmt(Wallet.cash), had ? 'down' : 'mine');
-    const n = await ask(o.length ? o.map(v => ({ t: fmt(v) + '칩 받기', cls: v === d ? 'next' : 'chip', enter: v === d, v })).sort((a, b) => (a.v === d) - (b.v === d)) : [{ t: '지갑 채우기', sub: '+' + fmt(refill()), cls: 'next', enter: true, v: 'fill' }], 700);
+    const n = await ask(o.length ? o.map(v => ({ t: fmt(v) + '칩 받기', cls: v === d ? 'next' : 'chip', enter: v === d, v })).sort((a, b) => (a.v === d) - (b.v === d)) : [Wallet.canFill ? { t: '지갑 채우기', sub: '+' + fmt(refill()), cls: 'next', enter: true, v: 'fill' } : { t: '내일 다시 채워져요', cls: 'chip', off: true, v: 'none' }], 700);
     if (n === 'leave') return false;
-    if (n === 'fill') { filled = Wallet.fill(Game.wantBB); Sfx.play('chipsWin'); continue; }
+    if (n === 'fill') { filled = Wallet.fill(); if (filled) Sfx.play('chipsWin'); continue; }
+    if (n === 'none') continue;
     filled = 0; had = true; p.chips += Wallet.buy(n); Game.logLine(fmt(n) + '칩 바이인 · 지갑 ' + fmt(Wallet.cash), 'me'); note(''); hud();
     const st = byId(here); if (st && st.at) { Lounge.busy = fetching = true; await Counter.bring(n, st.at()); Lounge.busy = fetching = false; } else note('칩 ' + fmt(n), 'mine');
   }
   return true;
 }
 /* 지갑을 채우면 늘어나는 돈 */
-const refill = () => Math.max(Wallet.START, Wallet.range(Game.wantBB)[1]);
+const refill = () => Wallet.FILL;
 
 /* ───────────── 메뉴 ───────────── */
 /* 참가비를 내고 토너먼트 자리로 떠나는 중(카운터에서 홀더를 드는 동안부터): 이제는 다 앉은 뒤에 고른다 — 대회 칩을 들고 다른 게임에 앉지 않게 */

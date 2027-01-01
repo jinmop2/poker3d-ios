@@ -90,10 +90,10 @@ function drawStakes() {
   const box = $('setStake'), t = S.mode === 'tourney';
   if (!box.childNodes.length) Game.STAKES.forEach((s, i) => {
     const b = document.createElement('button'), a = document.createElement('b'), c = document.createElement('small'); b.type = 'button'; b.setAttribute('role', 'radio'); b.dataset.v = i;
-    a.textContent = s.sb + '/' + s.bb; c.textContent = s.need ? Game.fmt(s.need) + '부터' : '누구나'; b.append(a, c); box.appendChild(b);
+    a.textContent = s.sb + '/' + s.bb; c.textContent = s.name; b.append(a, c); box.appendChild(b);
   });
   $('rowStake').hidden = t || Net.on;
-  for (const b of box.children) { const i = +b.dataset.v, on = i === S.stake; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; b.disabled = !on && !Game.canStake(i); }
+  for (const b of box.children) { const i = +b.dataset.v, on = i === S.stake; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; b.disabled = !on && !Game.canStake(i); b.lastChild.textContent = !Game.shot(i) ? Game.STAKES[i].name : Game.canStake(i) ? '도전' : Game.fmt(Game.STAKES[i].need) + '부터'; }
   $('stakeNote').textContent = '지갑 + 칩 ' + Game.fmt(Game.worth());
 }
 /* 자리 고르기 그림: 위에서 본 테이블. 누르면 그 자리 사람과 자리를 바꾼다 */
@@ -260,7 +260,7 @@ function seat(saved) {
   Game.opts.stake = S.stake; Game.opts.mode = S.mode; if (kept < 0) { S.stake = Game.fitStake(); save(); }
   Game.init(saved.chips ? saved : null);
   /* 처음 여는 것이면 카운터에서 칩부터 바꾼다. 카운터를 끄면 바로 앉는다 */
-  if (kept < 0) { const me = Game.players[0]; if (S.counter && !sit) { me.chips = 0; Chips.setStack(me.stackGroup, 0); Game.enter = 'cage'; } else if (S.mode !== 'tourney') { if (!Wallet.pick(Game.BB)) filled = Wallet.fill(Game.BB); me.chips = Wallet.buy(Wallet.pick(Game.BB)); Chips.setStack(me.stackGroup, me.chips); } }
+  if (kept < 0) { const me = Game.players[0]; if (S.counter && !sit) { me.chips = 0; Chips.setStack(me.stackGroup, 0); Game.enter = 'cage'; } else if (S.mode !== 'tourney') { if (!Wallet.pick(Game.BB)) filled = Wallet.fill(); me.chips = Wallet.buy(Wallet.pick(Game.BB)); Chips.setStack(me.stackGroup, me.chips); } }
   else if (!sit && ['cage', 'bj', 'slots'].includes(saved.here)) Game.enter = saved.here;      // 다른 자리에 가 있던 중이면 그 자리에서 잇는다
   Lounge.init();
   P3D.onFrame((dt, now) => Scene3D.update(dt, now));

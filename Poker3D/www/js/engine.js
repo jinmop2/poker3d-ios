@@ -1680,6 +1680,23 @@ function advise(hand, seat, n, rng) {
 }
 /* 크게 잃고 욱한 사람(t = 0~1): 넓게 들어오고, 더 자주 더 크게 올리고, 생각은 짧아진다. 같은 t 는 한 번만 만든다 */
 const HOT = new WeakMap();
+/* 실력 조절(사다리): g < 0 이면 그 성격의 허술함을 키우고(더 따라 들어오고, 덜 접고, 판단이 흔들리고, 상대를 덜 읽는다), g > 0 이면 뼈대 전략 쪽으로 다가가며 상대를 더 읽는다.
+ * 남의 패를 보는 일은 어느 쪽에도 없다. g 는 -1 ~ +1, 0 이면 그대로 */
+const GRADED = new WeakMap();
+function graded(style, g) {
+  g = Math.round(clamp(g || 0, -1, 1) * 20) / 20; if (!g || !style || style.loose === undefined) return style;
+  let m = GRADED.get(style); if (!m) GRADED.set(style, m = {});
+  if (m[g]) return m[g];
+  const o = Object.assign({}, style);
+  if (g < 0) { const w = -g;
+    Object.assign(o, { loose: style.loose * (1 + 0.16 * w), call: style.call * (1 + 0.3 * w), limp: Math.min(0.8, style.limp + 0.3 * w), complete: Math.min(0.6, style.complete + 0.2 * w), b3: style.b3 * (1 - 0.3 * w), bluff: style.bluff * (1 - 0.3 * w),
+      defend: style.defend * (1 + 0.1 * w), raise: style.raise * (1 - 0.15 * w), callMargin: style.callMargin - 0.02 * w, noise: style.noise + 0.03 * w, adapt: style.adapt * (1 - 0.6 * w) });
+  } else {
+    for (const k of ['loose', 'call', 'v3', 'b3', 'limp', 'limpX', 'complete', 'bluff', 'value', 'cbet', 'defend', 'raise', 'callMargin', 'size']) o[k] = style[k] + (NEUTRAL[k] - style[k]) * 0.5 * g;
+    o.noise = style.noise * (1 - 0.5 * g); o.adapt = Math.max(style.adapt, 1) * (1 + 0.25 * g);
+  }
+  return m[g] = mkP(o);
+}
 function tilted(style, t) {
   t = Math.round(clamp(t || 0, 0, 1) * 4) / 4; if (!t || !style || style.loose === undefined) return style;
   let m = HOT.get(style); if (!m) HOT.set(style, m = {});
@@ -1733,7 +1750,7 @@ function chartOf1(o) {
   return { r, c: q, j, mine: H.mine || 0, kind, free, due, rz: c.rz, raiser: c.raiser, allIn: c.raiser >= 0 && T.allIn[c.raiser], to: T.cur / H.bb, limpers: c.limpers, callers: c.callers, eff: c.eff };
 }
 
-root.Engine = { chart: chartOf, advise, renote, tilted, RANKS, SUITS, HAND_NAMES, evalHand, category, handName, ranked, bestFive, equity, newDeck, Hand, decide, PERSONAS, NEUTRAL, prePct, notes, PRE_ORDER,
+root.Engine = { chart: chartOf, advise, renote, tilted, graded, RANKS, SUITS, HAND_NAMES, evalHand, category, handName, ranked, bestFive, equity, newDeck, Hand, decide, PERSONAS, NEUTRAL, prePct, notes, PRE_ORDER,
   /* 시험·학습용(게임 코드는 쓰지 않는다) */
   _icm: (stacks, prizes, me) => { for (let i = 0; i < stacks.length; i++) IST[i] = stacks[i]; IUSED.fill(0); return icmEV(stacks.length, prizes, me); },      // 검사용: 상금 기대값
   _tune: o => { if (o) for (const k in o) TUNE[k] = Array.isArray(o[k]) ? o[k].slice() : o[k]; return TUNE; },

@@ -55,8 +55,11 @@ const START_CHIPS = 2000;
 /* 대회식 블라인드 사다리: 빅 블라인드가 20 → 30 → 40 → 60 → 80 → 100 → 120 → 160 → 200 → 250 → 300 → 400 → 500 → 600 → 800 → 1,000 → … 로
  * 끝없이 이어진다(100 부터의 열 단계가 열 배씩 되풀이). 스몰은 그 절반 */
 const BB_STEPS = [20, 30, 40, 60, 80, 100, 120, 160, 200, 250, 300, 400, 500, 600, 800];
-/* 캐시 테이블 셋. need = 지갑과 칩을 합쳐 이만큼 있으면 앉을 수 있다. from = 블라인드가 오를 때 이어지는 사다리의 자리 */
-const STAKES = [{ sb: 10, bb: 20, need: 0, from: 0 }, { sb: 25, bb: 50, need: 20000, from: 3 }, { sb: 50, bb: 100, need: 50000, from: 5 }];
+/* 캐시 테이블 넷(뱅크롤 사다리). need = 지갑과 칩을 합쳐 이만큼 되면 열린다(한 번 열리면 그대로: LADDER.top). 그 절반이면 한 번 앉아 볼 수 있다. from = 블라인드가 오를 때 이어지는 사다리의 자리.
+ * grade = 그 테이블 손님들의 실력(-1 허술 ~ +1 빈틈없음, Engine.graded). GRAD = 맨 위 테이블에서 이만큼 모으면 졸업 */
+const STAKES = [{ name: '일반석', sb: 10, bb: 20, need: 0, from: 0, grade: -1 }, { name: '중급석', sb: 25, bb: 50, need: 20000, from: 3, grade: -0.4 }, { name: '고급석', sb: 50, bb: 100, need: 80000, from: 5, grade: 0.25 }, { name: 'VIP석', sb: 100, bb: 200, need: 200000, from: 8, grade: 0.8 }];
+const GRAD = 500000, LADDER = (() => { let o = null; try { o = JSON.parse(localStorage.getItem('p3d.ladder') || 'null'); } catch (e) {} return { top: o && o.top | 0 || 0, grad: !!(o && o.grad) }; })();
+const ladderSave = () => { try { localStorage.setItem('p3d.ladder', JSON.stringify(LADDER)); } catch (e) {} };
 let stake = 0;               // 지금 앉은 캐시 테이블(고른 값은 G.opts.stake — 판과 판 사이에 옮긴다)
 const plain = () => T.on || (window.Net && (Net.on || Net.want));           // 토너먼트와 친구 테이블은 늘 10/20 에서 시작한다
 const levelAt = i => { const s = plain() ? 0 : stake; return s && !i ? [STAKES[s].sb, STAKES[s].bb] : ladder(i + STAKES[s].from); };
@@ -1582,7 +1585,7 @@ async function bettingRound() {
     let a;
     if (Net.on) a = await Net.act(p, H, () => humanAction(p));
     else if (p.isHuman) a = await humanAction(p);
-    else { a = Engine.decide(H, seat, Engine.tilted(p.style, p.tilt)); await Actors.think(p, a); }
+    else { a = Engine.decide(H, seat, Engine.tilted(Engine.graded(p.style, gradeOf(p)), p.tilt)); await Actors.think(p, a); }
     if (p.isHuman) { await Squeeze.exit(); if (!G.auto && !quit) Review.note(H, a); }
     const r = H.act(seat, a);
     p.lastAction = actionLabel(r);
@@ -1989,9 +1992,10 @@ function keepScore(H, res, me) {
   const rv = Review.end({ d, name: gained.name, board: H.board });
   if (Net.on || G.auto) return;                          // 판 도중에 일어나며 접은 판도 센다(그 판에 건 칩이 손익에서 빠지지 않게)
   Stats.hand({ d, vpip: mine.some(h => h.type === 'call' || h.type === 'raise'), pfr: mine.some(h => h.type === 'raise'), won: me.won, sd: !!sc, name: sc ? sc.name : '', tour: T.on, good: rv.good, dec: rv.dec });
-  const top = [2, 1].find(i => canStake(i)) || 0;
-  if (top > opened && !T.on) toast(STAKES[top].sb + '/' + STAKES[top].bb + ' 테이블 열림');
-  opened = Math.max(opened, top);
+  const was = LADDER.top; for (let i = STAKES.length - 1; i > was; i--) if (worth() >= STAKES[i].need) { canStake(i); break; }
+  if (LADDER.top > was && !T.on) toast(STAKES[LADDER.top].name + ' ' + STAKES[LADDER.top].sb + '/' + STAKES[LADDER.top].bb + ' 열림');
+  if (!LADDER.grad && LADDER.top === STAKES.length - 1 && worth() >= GRAD) { LADDER.grad = true; ladderSave(); toast('졸업 · 지갑 ' + fmt(GRAD) + ' 돌파'); logLine('이 카지노 졸업 · 상위 카지노 초대장(준비 중)', 'win'); P3D.emit('grad', {}); }
+  opened = Math.max(opened, LADDER.top);
 }
 function tempers(H) {
   for (const p of G.players) {
@@ -2034,6 +2038,14 @@ function openBox(o, own) {
   });
 }
 /* 탈락·우승: 결과를 읽을 틈을 준 뒤 장면 위로 조용히 올라오는 카드. 반환 'rebuy' | 'new' | 'cash'. bare = 이 테이블에서 잃은 것이 아니라 다른 데서 빈손으로 와 앉았다 */
+/* 지갑이 비었고 오늘 채우기도 썼다: 내일까지 캐시·토너먼트는 쉰다(친구 테이블은 지갑과 상관없이 칠 수 있다). 돈이 생기거나 다른 데로 가기로 하면 풀린다 */
+async function lockedOut() {
+  const v = await openBox({ title: '오늘은 여기까지', text: '지갑 ' + fmt(Wallet.cash) + ' · 내일 ' + fmt(Wallet.FILL) + '칩이 채워져요', main: ['친구랑 하기', 'party'], alt: ['확인', 'ok'] }, f => { dlgDone = f; });
+  if (v === 'party' && window.Net && Net.panel) Net.panel(true);
+  const rich = () => Wallet.canFill || Wallet.options(buyAt(seatFor(stake))).length > 0;
+  while (!(rich() || Net.want || Net.on || restartAsked || isTourney() !== T.on || window.Lounge && Lounge.wanted || G.auto)) await sleep(400);
+  return rich() ? 'rebuy' : 'new';
+}
 function endDialog(bust, swap, bare) {
   if (askOff) askOff(false);
   const o = {}, sb = i => STAKES[i].sb + '/' + STAKES[i].bb;
@@ -2041,12 +2053,14 @@ function endDialog(bust, swap, bare) {
     const place = bust ? T.place : 1, itm = place <= T.paid;
     o.title = !bust ? '토너먼트 우승!' : itm ? T.entrants + '명 중 ' + place + '위!' : T.entrants + '명 중 ' + place + '위로 탈락';
     o.text = (bust ? '블라인드 ' + fmt(SB) + '/' + fmt(BB) + ' · ' : '') + (itm ? '상금 +' + fmt(G.prize(place)) + ' · ' : '') + '지갑 ' + fmt(Wallet.cash);
-    const short = Wallet.cash < FEE;
+    const short = Wallet.cash < FEE, dry = short && !Wallet.canFill;
+    if (dry && !swap) { o.main = ['캐시 게임으로', 'cash']; o.alt = null; return openBox(o, f => { dlgDone = f; }); }
     o.main = swap ? [window.Lounge && Lounge.wanted ? '일어나기' : '캐시 게임 시작', 'new'] : [short ? '지갑 채우고 새 토너먼트' : '새 토너먼트 · 참가비 ' + fmt(FEE), 'new']; o.alt = swap ? null : [(Wallet.pick(STAKES[0].bb) ? '' : '지갑 채우고 ') + '캐시 게임으로', 'cash'];
   } else {
     const i = seatFor(stake), bb = buyAt(i), list = Wallet.options(bb), lo = Wallet.range(STAKES[0].bb)[0]; buyAmt = swap ? 0 : Wallet.pick(bb);
     o.title = bare ? '칩이 없어요' : '칩을 다 잃었어요';
-    o.text = '지갑 ' + fmt(Wallet.cash) + (swap ? '' : !list.length ? (Wallet.cash ? ' · 최소 바이인 ' + fmt(lo) : '') + ' · 채우기 +' + fmt(Wallet.START) : i !== stake ? ' · ' + sb(i) + ' 테이블로' : bb !== BB ? ' · 블라인드 처음부터' : '');
+    if (!swap && !list.length && !Wallet.canFill) return lockedOut();
+    o.text = '지갑 ' + fmt(Wallet.cash) + (swap ? '' : !list.length ? (Wallet.cash ? ' · 최소 바이인 ' + fmt(lo) : '') + ' · 채우기 +' + fmt(Wallet.FILL) : i !== stake ? ' · ' + sb(i) + ' 테이블로' : bb !== BB ? ' · 블라인드 처음부터' : '');
     o.buy = swap ? [] : list; o.buyText = n => fmt(n) + '칩 받고 계속';
     o.main = swap ? ['토너먼트 시작', 'new'] : [list.length ? o.buyText(buyAmt) : '지갑 채우고 계속', 'rebuy']; o.alt = swap ? null : ['처음부터 새 게임', 'new'];
   }
@@ -2085,11 +2099,12 @@ function newGame(bare) {
   const wasT = T.on, desk = G.ticket; let paid = false; topped = 0; forfeit();
   if (!G.ticket) Wallet.cashOut(human().chips + human().total);
   if (!isTourney() && !T.on) Wallet.fresh();
+  if (isTourney() && !G.ticket && bare !== true && Wallet.cash < FEE) { topped = Wallet.fill(); if (Wallet.cash < FEE) quietly(() => App.set('mode', 'cash')); }      // 참가비가 없고 채울 수도 없다: 캐시로(거기서 '오늘은 여기까지')
   T.on = isTourney(); if (!T.on) { stake = fitStake(); syncStake(); } const n0 = isTourney() ? START_CHIPS : buyIn(); blindReset();
   for (const p of people) if (p) { p.chips = n0; p.tilt = 0; }
   if (bare === true) human().chips = 0;
-  else if (!isTourney()) { if (!Wallet.pick(BB)) topped = Wallet.fill(BB); human().chips = Wallet.buy(Wallet.pick(BB)); }      // 기본 바이인에 모자라면 지갑에 있는 만큼으로 앉는다
-  else if (!G.ticket) { if (Wallet.cash < FEE) topped = Wallet.fill(BB); Wallet.enter(FEE); logLine('토너먼트 참가비 ' + fmt(FEE) + ' · 지갑 ' + fmt(Wallet.cash), 'me'); paid = true; }
+  else if (!isTourney()) { if (!Wallet.pick(BB)) topped = Wallet.fill(); human().chips = Wallet.buy(Wallet.pick(BB)); }      // 기본 바이인에 모자라면 지갑에 있는 만큼으로 앉는다
+  else if (!G.ticket) { Wallet.enter(FEE); logLine('토너먼트 참가비 ' + fmt(FEE) + ' · 지갑 ' + fmt(Wallet.cash), 'me'); paid = true; }
   G.ticket = false; Actors.renew();
   for (const p of G.players) p.out = p.left = false;
   locals(); for (const p of G.players) Actors.setOut(p, false);
@@ -2108,8 +2123,12 @@ function newGame(bare) {
 G.begin = () => { if (!G.ticket || !isTourney() || T.on) return false; restartAsked = false; newGame(); return true; };
 /* ───────────── 테이블 올리기(캐시) ───────────── */
 let opened = 0;
+/* 이 손님의 실력: 캐시는 테이블마다, 대회는 그 단계보다 조금 세게. 친구 테이블의 빈자리는 보통. 어느 테이블에나 센 단골(정석파)이 한 명은 있다 */
+const gradeOf = p => { if (Net.on) return 0; const g = T.on ? (T.grade || 0) : STAKES[stake].grade; return p.style === Engine.PERSONAS[0] ? Math.max(g, 0.35) : g; };
 const worth = () => { const o = Net.solo, p = G.players[0]; return Wallet.cash + (!Wallet.held || !p ? 0 : o ? Wallet.state().live : p.chips + (handOver ? 0 : p.total)); };
-const canStake = i => !!STAKES[i] && worth() >= STAKES[i].need;
+/* 앉을 수 있는가: 열린 테이블이면 가장 적은 바이인만큼만 있으면 되고(내려가는 규칙은 없다), 바로 위 테이블은 여는 금액의 절반이 있으면 한 번 앉아 본다 */
+const canStake = i => { if (!STAKES[i]) return false; if (!i) return true; const w = worth(); if (w >= STAKES[i].need && i > LADDER.top) { LADDER.top = i; ladderSave(); } return i <= LADDER.top ? w >= Wallet.range(STAKES[i].bb)[0] : i === LADDER.top + 1 && w >= STAKES[i].need / 2; };
+G.ladder = LADDER; G.GRAD = GRAD; G.shot = i => !!STAKES[i] && i > LADDER.top;      // shot = 아직 열리지 않았는데 앉아 보는 테이블
 const fitStake = () => { let i = G.opts.stake | 0; while (i > 0 && !canStake(i)) i--; return i; };
 function syncStake() { if (G.opts.stake !== stake) quietly(() => { G.opts.stake = stake; App.set('stake', stake); }); }
 const stakeWant = () => !isTourney() && !T.on && !Net.on && !Net.want && G.opts.stake !== stake;
@@ -2121,7 +2140,7 @@ async function moveStake(quiet) {
   if (!quiet) { document.body.classList.add('away'); await sleep(calm ? 0 : 300); }
   stake = G.opts.stake; blindReset(); wipe();
   const [lo, hi] = Wallet.range(BB); let filled = 0;
-  if (me.chips < lo || me.chips > hi) { Wallet.cashOut(me.chips); me.chips = 0; if (!Wallet.pick(BB)) filled = Wallet.fill(BB); me.chips = Wallet.buy(Wallet.pick(BB)); logLine('테이블에 맞춰 ' + fmt(me.chips) + '칩으로 바꿈 · 지갑 ' + fmt(Wallet.cash), 'me'); }
+  if (me.chips < lo || me.chips > hi) { Wallet.cashOut(me.chips); me.chips = 0; if (!Wallet.pick(BB)) filled = Wallet.fill(); me.chips = Wallet.buy(Wallet.pick(BB)); logLine('테이블에 맞춰 ' + fmt(me.chips) + '칩으로 바꿈 · 지갑 ' + fmt(Wallet.cash), 'me'); }
   bought = Wallet.buys;                              // 여기서 바꾼 칩을 다음 판 사이에 '새로 바꿔 온 칩'으로 보고 테이블을 내리지 않게(fitSeat)
   for (const p of people) if (p && !p.isHuman) { p.chips = buyIn(); p.tilt = 0; p.out = false; }
   locals();
@@ -2169,7 +2188,7 @@ const selfBuy = () => bySelf = Auto.on('aRebuy') && !G.auto && (buyAmt = Wallet.
 async function rebuy() {
   await clearTable();                                               // 직원이 홀더를 내려놓을 자리에 지난 판의 내 패가 남아 있지 않게
   const me = human(), i = seatFor(stake);
-  if (!Wallet.options(buyAt(i)).length) Wallet.fill(STAKES[0].bb);
+  if (!Wallet.options(buyAt(i)).length) Wallet.fill();
   if (i !== stake) {                                               // 이 테이블에 앉을 돈이 없다: 앉을 수 있는 테이블로 내려간다
     await dark(() => {
       stake = i; syncStake(); blindReset(); wipe(); for (const p of people) if (p && !p.isHuman) { p.chips = buyIn(); p.tilt = 0; }

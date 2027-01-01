@@ -412,8 +412,8 @@ function list() {
     holdem() ? seat : { t: '게임 바꾸기', cls: 'chip', key: 'S', go: () => choose(null) }, { t: GO[what], cls: 'next', key: 'Enter', enter: true, go }];
   if (!what) return [['cash', '캐시 게임', stakes().length > 1 ? '홀덤 10/20 ~ ' + Game.STAKES[stakes().pop()].sb + '/' + Game.STAKES[stakes().pop()].bb : '홀덤 ' + now().sb + '/' + now().bb], ['tourney', '토너먼트', '참가비 ' + fmt(Game.FEE)], ['bj', '블랙잭', '베팅 10부터'], ['slots', '슬롯머신', '베팅 10부터']]
     .map(([k, t, sub], i) => ({ t, sub, cls: 'chip game', key: String(i + 1), enter: k === (Game.opts.mode === 'tourney' ? 'tourney' : 'cash'), go: () => { if (k === 'tourney' && p.chips) Lounge.pick('swap'); else choose(k); } }));
-  if (asking()) return Game.STAKES.map((s, i) => ({ t: s.sb + '/' + s.bb + ' 테이블', sub: Game.canStake(i) ? fmt(Wallet.range(s.bb)[0]) + '칩부터' : '지갑 ' + fmt(s.need) + '부터', off: !Game.canStake(i), cls: 'chip stake', key: String(i + 1), enter: i === Game.opts.stake, go: () => { App.set('stake', i); tbl = true; idle(); hud(); Lounge.buttons(list()); } }));
-  if (what === 'tourney' ? Wallet.cash < Game.FEE : !o.length) return [{ t: '지갑 채우기', sub: '+' + fmt(Lounge.refill()), cls: 'next', enter: true, go: () => Lounge.pick('fill') }];
+  if (asking()) return Game.STAKES.map((s, i) => ({ t: s.name + ' ' + s.sb + '/' + s.bb, sub: !Game.canStake(i) ? '지갑 ' + fmt(s.need) + '부터' : Game.shot(i) ? '도전 · ' + fmt(Wallet.range(s.bb)[0]) + '칩부터' : fmt(Wallet.range(s.bb)[0]) + '칩부터', off: !Game.canStake(i), cls: 'chip stake', key: String(i + 1), enter: i === Game.opts.stake, go: () => { App.set('stake', i); tbl = true; idle(); hud(); Lounge.buttons(list()); } }));
+  if (what === 'tourney' ? Wallet.cash < Game.FEE : !o.length) return [Wallet.canFill ? { t: '지갑 채우기', sub: '+' + fmt(Lounge.refill()), cls: 'next', enter: true, go: () => Lounge.pick('fill') } : { t: '내일 다시 채워져요', cls: 'chip', off: true }];
   if (what === 'tourney') return [seat, { t: '참가하기', sub: fmt(Game.FEE), cls: 'next', key: 'Enter', enter: true, go: () => Lounge.pick('enter') }];
   return o.map((n, i) => ({ t: fmt(n), sub: holdem() ? Math.round(n / Game.wantBB) + 'BB' : undefined, cls: 'chip', on: n === pick, key: String(i + 1), go: () => { pick = n; Lounge.buttons(list()); } }))
     .concat({ t: '칩 받기', sub: fmt(pick), cls: 'next', key: 'Enter', enter: true, go: () => Lounge.pick('buy') });
@@ -439,7 +439,7 @@ async function match() {
   const p = me(), s = now(), [lo, hi] = Wallet.range(s.bb), n = p.chips; if (n >= lo && n <= hi || !Game.stakeWant() && (bought < 0 || bought === Game.opts.stake)) return;
   say(s.sb + '/' + s.bb + ' 테이블은 ' + fmt(lo) + '~' + fmt(hi) + '입니다', 3200);
   let fill = 0; if (Game.stakeWant()) { fill = await Game.moveStake(true); Chips.setStack(p.stackGroup, 0); }
-  else { Wallet.cashOut(n); if (!Wallet.pick(s.bb)) fill = Wallet.fill(s.bb); p.chips = Wallet.buy(Wallet.pick(s.bb)); Game.logLine('테이블에 맞춰 ' + fmt(p.chips) + '칩으로 바꿈 · 지갑 ' + fmt(Wallet.cash), 'me'); }
+  else { Wallet.cashOut(n); if (!Wallet.pick(s.bb)) fill = Wallet.fill(); p.chips = Wallet.buy(Wallet.pick(s.bb)); Game.logLine('테이블에 맞춰 ' + fmt(p.chips) + '칩으로 바꿈 · 지갑 ' + fmt(Wallet.cash), 'me'); }
   Lounge.lag(Math.max(0, p.chips - n)); await serve(p.chips); say(fmt(p.chips) + '칩 여기 있습니다', 2200); if (fill) Game.toast('지갑 +' + fmt(fill) + ' · 칩 ' + fmt(p.chips)); await sleep(500);
 }
 let told = false, first = '';                                                    // 방금 한 안내를 다음 주문까지 남겨 둔다. first = 앱을 열자마자 알려 줄 것(지난번 칩이 지갑으로 돌아왔다)
@@ -450,7 +450,7 @@ async function play() {
   const a = await Lounge.wait(list()), p = me(), add = more; more = false;
   if (a === 'leave') { card.hidden = true; return a; }
   card.hidden = true;
-  if (a === 'fill') { const n = Wallet.fill(Game.wantBB); note('지갑 +' + fmt(n), 'up'); told = true; more = add; Sfx.play('chipsWin'); hud(); return; }
+  if (a === 'fill') { const n = Wallet.fill(); if (n) note('지갑 +' + fmt(n), 'up'); told = true; more = add; Sfx.play('chipsWin'); hud(); return; }
   Lounge.busy = true;
   if (a === 'buy') {
     const n = Wallet.buy(pick);
@@ -504,8 +504,8 @@ Lounge.add({
   async leave(to) {
     card.hidden = true; note(''); const p = me(); fast = false;
     if (!to && !p.chips) {
-      const T = Game.opts.mode === 'tourney', had = Wallet.cash, fill = (T ? had < Game.FEE : !Wallet.pick(Game.wantBB)) ? '지갑 +' + fmt(Wallet.fill(Game.wantBB)) : '';
-      if (T) { enterT(); Game.toast(fill ? fill + ' · 참가비 ' + fmt(Game.FEE) : '참가비 ' + fmt(Game.FEE) + ' · 지갑 ' + fmt(Wallet.cash)); }
+      const T = Game.opts.mode === 'tourney', had = Wallet.cash, got = (T ? had < Game.FEE : !Wallet.pick(Game.wantBB)) ? Wallet.fill() : 0, fill = got ? '지갑 +' + fmt(got) : '';
+      if (T) { if (enterT()) Game.toast(fill ? fill + ' · 참가비 ' + fmt(Game.FEE) : '참가비 ' + fmt(Game.FEE) + ' · 지갑 ' + fmt(Wallet.cash)); }
       else { if (fill) Game.toast(fill); const n = Wallet.buy(Wallet.pick(Game.wantBB)); p.chips += n; p.out = false; Game.logLine(fmt(n) + '칩 바이인 · 지갑 ' + fmt(Wallet.cash), 'me'); }
       hud(); fast = true;
     }
