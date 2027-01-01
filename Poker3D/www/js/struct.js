@@ -22,7 +22,7 @@ function draw() {
   el.title.textContent = t ? '대회 스트럭처' : '블라인드 구조';
   el.facts.textContent = '';
   if (t) {
-    el.facts.append(fact('참가비', fmt(t.fee)), fact('시작 칩', fmt(s.start)), fact('참가', t.entrants + '명 · ' + t.tables + '테이블'));
+    el.facts.append(fact('참가비', fmt(t.fee)), fact('시작 칩', fmt(s.start)), fact('참가', t.entrants + '명 · ' + t.tables + '테이블'), fact('엔트리', (t.entries || t.entrants) + (t.reg ? ' · 레지 마감까지 ' + t.reg + '레벨' : ' · 레지 마감')), fact('리엔트리', t.reg ? t.re + '번 남음' : '끝'));
     if (t.left) el.facts.append(fact('남은 인원', t.left + '명'), fact('내 순위', t.rank + '위'), fact('평균 칩', fmt(t.avg)));
   } else if (s.start) el.facts.append(fact('시작 칩', fmt(s.start)));
   el.facts.append(fact('레벨', s.min ? s.name + ' · ' + s.min + '분' : '블라인드 고정'));

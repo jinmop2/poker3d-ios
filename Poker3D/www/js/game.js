@@ -2053,9 +2053,11 @@ function endDialog(bust, swap, bare) {
     const place = bust ? T.place : 1, itm = place <= T.paid;
     o.title = !bust ? '토너먼트 우승!' : itm ? T.entrants + '명 중 ' + place + '위!' : T.entrants + '명 중 ' + place + '위로 탈락';
     o.text = (bust ? '블라인드 ' + fmt(SB) + '/' + fmt(BB) + ' · ' : '') + (itm ? '상금 +' + fmt(G.prize(place)) + ' · ' : '') + '지갑 ' + fmt(Wallet.cash);
-    const short = Wallet.cash < FEE, dry = short && !Wallet.canFill;
+    const short = Wallet.cash < fee(), dry = short && !Wallet.canFill;
     if (dry && !swap) { o.main = ['캐시 게임으로', 'cash']; o.alt = null; return openBox(o, f => { dlgDone = f; }); }
-    o.main = swap ? [window.Lounge && Lounge.wanted ? '일어나기' : '캐시 게임 시작', 'new'] : [short ? '지갑 채우고 새 토너먼트' : '새 토너먼트 · 참가비 ' + fmt(FEE), 'new']; o.alt = swap ? null : [(Wallet.pick(STAKES[0].bb) ? '' : '지갑 채우고 ') + '캐시 게임으로', 'cash'];
+    const fees = swap ? [] : TIERS.filter((t, i) => i <= LADDER.top && Wallet.cash >= t.fee).map(t => t.fee);      // 열린 대회가 여럿이면 참가비로 고른다
+    if (fees.length > 1) { o.buy = fees; buyAmt = fee(); o.buyText = n => '새 토너먼트 · 참가비 ' + fmt(n); return openBox(Object.assign(o, { main: [o.buyText(buyAmt), 'new'], alt: ['캐시 게임으로', 'cash'] }), f => { dlgDone = f; }).then(v => { const i = TIERS.findIndex(t => t.fee === buyAmt); if (i >= 0) G.tier(i); buyAmt = 0; return v; }); }
+    o.main = swap ? [window.Lounge && Lounge.wanted ? '일어나기' : '캐시 게임 시작', 'new'] : [short ? '지갑 채우고 새 토너먼트' : '새 토너먼트 · 참가비 ' + fmt(fee()), 'new']; o.alt = swap ? null : [(Wallet.pick(STAKES[0].bb) ? '' : '지갑 채우고 ') + '캐시 게임으로', 'cash'];
   } else {
     const i = seatFor(stake), bb = buyAt(i), list = Wallet.options(bb), lo = Wallet.range(STAKES[0].bb)[0]; buyAmt = swap ? 0 : Wallet.pick(bb);
     o.title = bare ? '칩이 없어요' : '칩을 다 잃었어요';
@@ -2071,12 +2073,12 @@ const early = () => T.on && !G.handNo && !G.hand;
 async function quitTourney(again) {
   if (askOff || dlgDone) return false;
   const n = tLeft(), prize = n <= T.paid ? G.prize(n) : 0;
-  return await openBox({ title: '토너먼트를 그만둘까요?', text: early() ? (again ? '참가비 그대로' : '참가비 ' + fmt(FEE) + ' 환불') : [prize && n + '위 상금 ' + fmt(prize), again ? '참가비 ' + fmt(FEE) + ' 다시 냄' : !prize && '참가비 환불 없음'].filter(Boolean).join(' · '),
+  return await openBox({ title: '토너먼트를 그만둘까요?', text: early() ? (again ? '참가비 그대로' : '참가비 ' + fmt(fee()) + ' 환불') : [prize && n + '위 상금 ' + fmt(prize), again ? '참가비 ' + fmt(fee()) + ' 다시 냄' : !prize && '참가비 환불 없음'].filter(Boolean).join(' · '),
     main: ['계속 치기', false], alt: ['그만두기', true], cancel: false }, f => { askOff = f; }) === true;
 }
 function forfeit() {
   if (!T.on || T.ended) return;
-  if (early()) { T.ended = true; T.place = T.entrants; Wallet.refund(FEE); logLine('토너먼트 참가 취소 · 지갑 ' + fmt(Wallet.cash), 'me'); return; }      // 자리로 걸어오는 중이거나 막 앉았다: 카운터의 '참가 취소' 와 같다
+  if (early()) { T.ended = true; T.place = T.entrants; Wallet.refund(T.fee); logLine('토너먼트 참가 취소 · 지갑 ' + fmt(Wallet.cash), 'me'); return; }      // 자리로 걸어오는 중이거나 막 앉았다: 카운터의 '참가 취소' 와 같다
   const n = tLeft(), prize = n <= T.paid ? G.prize(n) : 0; T.ended = true; T.place = n;
   if (prize) Wallet.win(prize);
   logLine('토너먼트 그만둠 · ' + n + '위' + (prize ? ' · 상금 +' + fmt(prize) : ''), prize ? 'win' : 'me');
@@ -2099,12 +2101,12 @@ function newGame(bare) {
   const wasT = T.on, desk = G.ticket; let paid = false; topped = 0; forfeit();
   if (!G.ticket) Wallet.cashOut(human().chips + human().total);
   if (!isTourney() && !T.on) Wallet.fresh();
-  if (isTourney() && !G.ticket && bare !== true && Wallet.cash < FEE) { topped = Wallet.fill(); if (Wallet.cash < FEE) quietly(() => App.set('mode', 'cash')); }      // 참가비가 없고 채울 수도 없다: 캐시로(거기서 '오늘은 여기까지')
+  if (isTourney() && !G.ticket && bare !== true && Wallet.cash < fee()) { topped = Wallet.fill(); if (Wallet.cash < fee()) quietly(() => App.set('mode', 'cash')); }      // 참가비가 없고 채울 수도 없다: 캐시로(거기서 '오늘은 여기까지')
   T.on = isTourney(); if (!T.on) { stake = fitStake(); syncStake(); } const n0 = isTourney() ? START_CHIPS : buyIn(); blindReset();
   for (const p of people) if (p) { p.chips = n0; p.tilt = 0; }
   if (bare === true) human().chips = 0;
   else if (!isTourney()) { if (!Wallet.pick(BB)) topped = Wallet.fill(); human().chips = Wallet.buy(Wallet.pick(BB)); }      // 기본 바이인에 모자라면 지갑에 있는 만큼으로 앉는다
-  else if (!G.ticket) { Wallet.enter(FEE); logLine('토너먼트 참가비 ' + fmt(FEE) + ' · 지갑 ' + fmt(Wallet.cash), 'me'); paid = true; }
+  else if (!G.ticket) { Wallet.enter(fee()); logLine('토너먼트 참가비 ' + fmt(fee()) + ' · 지갑 ' + fmt(Wallet.cash), 'me'); paid = true; }
   G.ticket = false; Actors.renew();
   for (const p of G.players) p.out = p.left = false;
   locals(); for (const p of G.players) Actors.setOut(p, false);
@@ -2115,7 +2117,7 @@ function newGame(bare) {
   if (!desk) toast(''); Dealer.hush();                      // (카운터에서 막 띄운 참가비 알림은 둔다) 딜러가 부르던 지난 판 사람의 이름도 거둔다
   for (const p of G.players) { p._counted = false; p.bet = p.total = 0; p.dead = p.late = 0; refreshChips(p); }
   T.final = false;
-  if (isTourney()) { tourneyStart(); if (paid) toast(topped ? filledText('참가비 ' + fmt(FEE)) : '참가비 ' + fmt(FEE) + ' · 지갑 ' + fmt(Wallet.cash)); } else { if (wasT) { T.on = true; tourneyStop(); } if ((wasT || topped) && bare !== true && !G.auto) toast(topped ? filledText('칩 ' + fmt(human().chips)) : '칩 ' + fmt(human().chips) + ' · 지갑 ' + fmt(Wallet.cash)); logLine('새 게임', 'h'); }
+  if (isTourney()) { tourneyStart(); if (paid) toast(topped ? filledText('참가비 ' + fmt(fee())) : '참가비 ' + fmt(fee()) + ' · 지갑 ' + fmt(Wallet.cash)); } else { if (wasT) { T.on = true; tourneyStop(); } if ((wasT || topped) && bare !== true && !G.auto) toast(topped ? filledText('칩 ' + fmt(human().chips)) : '칩 ' + fmt(human().chips) + ' · 지갑 ' + fmt(Wallet.cash)); logLine('새 게임', 'h'); }
   try { clockDraw(); } catch (e) {}
   updateHUD(); P3D.emit('table', { why: 'new' });
 }
@@ -2284,6 +2286,18 @@ async function netRound() {
     await Squeeze.exit(); wipe(); await clearTable(); updateHUD();
   }
 }
+/* 리엔트리: 레지 마감 전에 떨어졌고 횟수와 참가비가 남아 있으면 묻는다. 다시 들어오면 같은 자리에서 RE_CHIPS 로 이어 친다 */
+const canRe = () => regOpen() && T.re < RE_MAX && Wallet.cash >= T.fee;
+async function askRe() {
+  await sleep(1200); clearTable();
+  return await openBox({ title: '리엔트리 할까요?', text: '참가비 ' + fmt(T.fee) + ' · 칩 ' + fmt(RE_CHIPS) + ' · 지갑 ' + fmt(Wallet.cash) + ' · ' + (RE_MAX - T.re) + '번 남음', main: ['리엔트리 · ' + fmt(T.fee), 're'], alt: ['그만하기', 'no'] }, f => { dlgDone = f; }) === 're';
+}
+function reEnter() {
+  const me = human(); if (!Wallet.enter(T.fee)) return;
+  T.re++; T.entries++; T.chipsIn += RE_CHIPS; T.place = 0; if (me._counted) { me._counted = false; T.busted = Math.max(0, T.busted - 1); }
+  me.chips = RE_CHIPS; me.out = false; me.inHand = false; Actors.setOut(me, false); refreshChips(me); updateHUD(); G.clock();
+  logLine('리엔트리 · 참가비 ' + fmt(T.fee) + ' · 총상금 ' + fmt(T.entries * T.fee), 'me'); toast('리엔트리 · 총상금 ' + fmt(T.entries * T.fee));
+}
 /* 토너먼트가 끝났다: 결과를 보여 주고, 고른 대로 새 대회나 캐시 게임을 시작한다 */
 async function tourneyEnd() {
   if (!G.auto && G.hand) clearTable();
@@ -2335,6 +2349,7 @@ async function run() {
     quitDone();
     if (T.on) tourneyAfterHand();
     const me = human(), alive = G.players.filter(p => !p.out);
+    if (T.on && me.out && !G.auto && canRe() && await askRe()) { await dark(reEnter); continue; }
     if (T.on && (me.out || alive.length === 1 && !T.field.length)) {
       /* 상금과 전적은 여기서 한 번만. 끝났다는 것(ended)도 함께 남겨, 결과 창에서 앱이 다시 열려도 또 받지 않는다 */
       const pl = me.out ? T.place : T.place = 1, prize = pl <= T.paid ? G.prize(pl) : 0; T.ended = true;
@@ -2374,7 +2389,7 @@ G.staked = p => { const H = G.hand; return p.total + (H && H.ante && !H.settled 
 G.saveState = () => {
   const st = structNow(), per = st.min * 60000, now = Lounge.here ? Lounge.since : performance.now();      // 자리를 비운 동안 시계는 멈춰 있다
   return { blinds: G.opts.blinds, stake, level: blind.level, into: per && blind.t0 ? Math.max(0, Math.min(per, now - blind.t0 - per * (blind.level - (blind.base || 0)))) : 0,
-    ticket: !!G.ticket, tourney: T.on ? { field: T.field.map(f => ({ name: f.name, chips: f.chips })), names: G.players.map(p => p.name), seen: [...T.seen || []], looks: G.players.map(p => p.look || p.id), n: seats.length, busted: T.busted, final: !!T.final, entrants: T.entrants, ended: !!T.ended, place: T.place } : null };
+    ticket: !!G.ticket, tourney: T.on ? { field: T.field.map(f => ({ name: f.name, chips: f.chips })), names: G.players.map(p => p.name), seen: [...T.seen || []], looks: G.players.map(p => p.look || p.id), n: seats.length, busted: T.busted, final: !!T.final, entrants: T.entrants, ended: !!T.ended, place: T.place, entries: T.entries, chipsIn: T.chipsIn, re: T.re, tier: T.tier, closed: !!T.closed, res: G.players.map(p => p.re | 0), fre: T.field.map(f => f.re | 0) } : null };
 };
 function restoreState(g) {
   if (!g || typeof g !== 'object') return;
@@ -2388,9 +2403,12 @@ function restoreState(g) {
     const field = t.field.filter(f => f && typeof f.name === 'string' && f.chips > 0).map(f => ({ name: f.name, chips: Math.round(f.chips) }));
     const total = field.reduce((a, f) => a + f.chips, 0) + G.players.reduce((a, p) => a + p.chips, 0);
     const over = !!t.ended || G.players[0].chips <= 0 || total === G.players[0].chips;
-    if (total !== T.entrants * START_CHIPS || over && !t.ended) return;      // 맞지 않는 저장분은 버리고 새 토너먼트로
+    const chipsIn = Math.round(+t.chipsIn) || T.entrants * START_CHIPS;
+    if (total !== chipsIn || over && !t.ended) return;      // 맞지 않는 저장분은 버리고 새 토너먼트로
+    T.tier = TIERS[t.tier] ? t.tier | 0 : 0; T.fee = TIERS[T.tier].fee; T.grade = TIERS[T.tier].grade; T.free = false; T.chipsIn = chipsIn; T.entries = Math.max(T.entrants, Math.round(+t.entries) || T.entrants); T.re = Math.min(RE_MAX, t.re | 0); T.closed = !!t.closed;
+    if (Array.isArray(t.fre)) field.forEach((f, i) => { f.re = t.fre[i] | 0; }); if (Array.isArray(t.res)) G.players.forEach((p, i) => { p.re = t.res[i] | 0; });
     T.on = true; T.field = field; T.final = !!t.final; T.ended = over; T.place = over ? Math.max(1, Math.min(T.entrants, t.place | 0)) : 0;
-    T.busted = T.entrants - field.length - G.players.filter(p => !p.out).length;
+    T.busted = Math.max(0, T.entrants - field.length - G.players.filter(p => !p.out).length);
     G.players.forEach((p, i) => { if (i) setName(p, String(t.names[i])); p._counted = p.left = p.out; });
     T.seen = new Set((Array.isArray(t.seen) ? t.seen : []).concat(field.map(f => f.name), G.players.map(p => p.name))); T.itm = tLeft() <= T.paid; T.bubble = tLeft() <= T.paid + 1; T.looks = Array.isArray(t.looks) ? t.looks : null;
   }
@@ -2422,12 +2440,21 @@ G.init = saved => {
 const T_MEN = '지호 예준 시우 주원 건우 우진 현우 준서 유준 도현 지훈 선우 연우 정우 승현 태윤 재윤 은우 시윤 로운 하준 민재 성민 한결 지환 승우 재민 동현 시현 태민 준혁 상우'.split(' '), T_WOMEN = new Set('수아 지우 하윤 서윤 채원 지민 다은 은서 소율 예린 수빈 아린 나은 윤서 가은 민서 서아 하린 지안 예나 채은 유진 가온 규리 서현 지윤 예은 수민 소연 유주 채아 하율'.split(' ')), T_NAMES = T_MEN.concat([...T_WOMEN]);
 const tSize = () => { T.entrants = seats.length === 9 ? 45 : 30; };                      // 5인 × 6 · 9인 × 5 테이블
 /* 참가비와 상금: 모인 참가비를 순위대로 나눈다 */
-const FEE = 1000; G.FEE = FEE; G.ticket = false;                                         // ticket = 카운터에서 참가비를 이미 냈다
-G.prize = (place, n) => Math.round((n || T.entrants) * FEE * (T.prizes[place - 1] || 0) / 100);
+/* 대회 넷: 그 단계의 캐시 테이블이 열리면 함께 열린다. fee 참가비, grade 손님 실력(같은 단계 캐시보다 조금 세다).
+ * 리엔트리: 레지 마감(REG 레벨이 끝날 때)까지 탈락하면 참가비를 다시 내고 RE_CHIPS 로 돌아온다. 한 사람 RE_MAX 번까지, 상대들도 똑같이. 낸 참가비는 모두 상금이 된다 */
+const TIERS = [{ name: '일반', fee: 1000, grade: -0.6 }, { name: '중급', fee: 2500, grade: -0.1 }, { name: '고급', fee: 5000, grade: 0.45 }, { name: 'VIP', fee: 10000, grade: 0.9 }];
+const REG = 6, RE_MAX = 3, RE_CHIPS = 2500;
+let tierWant = (() => { try { return +localStorage.getItem('p3d.tier') || 0; } catch (e) { return 0; } })();
+const tierPick = () => Math.max(0, Math.min(tierWant | 0, LADDER.top, TIERS.length - 1));
+const fee = () => T.on && !T.ended ? T.fee : TIERS[tierPick()].fee;      // 치고 있는 대회의 참가비, 아니면 다음에 낼 참가비
+Object.defineProperty(G, 'FEE', { get: fee }); G.TIERS = TIERS; G.ticket = false;
+G.tier = i => { if (i !== undefined && TIERS[i] && i <= LADDER.top) { tierWant = i; try { localStorage.setItem('p3d.tier', String(i)); } catch (e) {} } return tierPick(); };
+const regOpen = () => T.on && !T.ended && !T.free && blind.level < REG;                                         // ticket = 카운터에서 참가비를 이미 냈다
+G.prize = (place, n) => Math.round((n || T.entries || T.entrants) * (T.on ? T.fee : fee()) * (T.prizes[place - 1] || 0) / 100);
 /* 카운터에서 게임 방식을 고른다(판 사이라 알림 없이). 실제로 바뀌는 것은 자리에 앉은 뒤 run() 에서 */
 G.choose = m => { if (G.opts.mode !== m) quietly(() => { G.opts.mode = m; App.set('mode', m); }); };
 G.sweep = () => clearTable();
-const T = { on: false, entrants: 30, field: [], busted: 0, place: 0, paid: 5, prizes: [40, 25, 16, 11, 8] };
+const T = { on: false, entrants: 30, entries: 30, chipsIn: 0, re: 0, tier: 0, fee: 1000, grade: 0, field: [], busted: 0, place: 0, paid: 6, prizes: [50, 25, 12, 6, 4, 3] };      // entries = 리엔트리까지 센 참가 횟수(상금은 여기에 참가비를 곱한 것), chipsIn = 나눠 준 칩, re = 내가 다시 들어온 횟수
 const isTourney = () => G.opts.mode === 'tourney';
 /* 빅 블라인드 앤티: 혼자 치는 토너먼트에서만. 빅 블라인드가 블라인드와 같은 금액을 더 낸다 */
 const anteNow = () => T.on && !Net.on ? BB : 0;
@@ -2438,13 +2465,14 @@ function setName(p, name) {
   p.name = name; if (p.tag) { const el = p.tag.querySelector('.nm span'); if (el) el.textContent = name; } }
 function tourneyStart() {
   tSize();
-  T.on = true; T.busted = 0; T.place = 0;
-  T.ended = T.itm = T.bubble = false;
+  T.ended = false; T.tier = tierPick(); T.fee = TIERS[T.tier].fee; T.grade = TIERS[T.tier].grade; T.free = false;
+  T.on = true; T.busted = 0; T.place = 0; T.re = 0; T.entries = T.entrants; T.chipsIn = T.entrants * START_CHIPS; T.closed = false;
+  T.itm = T.bubble = false;
   const pool = T_NAMES.slice().sort(() => Math.random() - 0.5), draw = w => pool.splice(pool.findIndex(n => T_WOMEN.has(n) === w), 1)[0];
   for (const p of G.players) if (!p.isHuman) setName(p, draw(woman(p.look || p.id)));
   T.field = []; for (let i = 0; i < T.entrants - G.players.length; i++) T.field.push({ name: pool.pop() || ('선수 ' + (i + 1)), chips: START_CHIPS });
   T.seen = new Set(T.field.map(f => f.name).concat(G.players.map(p => p.name)));      // 이 대회에 나온 이름
-  logLine('토너먼트 시작 · ' + T.entrants + '명 · ' + Math.ceil(T.entrants / seats.length) + '테이블', 'h');
+  logLine(TIERS[T.tier].name + ' 토너먼트 시작 · ' + T.entrants + '명 · ' + Math.ceil(T.entrants / seats.length) + '테이블 · 리엔트리 ' + REG + '레벨까지', 'h');
 }
 function tourneyStop() { if (!T.on) return; T.on = false; T.field = []; locals(); }
 const tLeft = () => T.field.length + G.players.filter(p => !p.out).length;
@@ -2452,12 +2480,14 @@ function tStat() {
   /* 순위는 판 시작 때의 칩으로 센다(판 도중에 건 칩 때문에 오르내리지 않게). 판이 끝나면 지금 칩 */
   const H = G.hand, at = p => H && !handOver && H.startChips ? H.startChips[p.seat] : p.chips;
   const me = human(), all = T.field.map(f => f.chips).concat(G.players.filter(p => !p.out && !p.isHuman).map(at));
-  const left = all.length + (me.out ? 0 : 1), total = T.entrants * START_CHIPS, mine = at(me);
+  const left = all.length + (me.out ? 0 : 1), total = T.chipsIn || T.entrants * START_CHIPS, mine = at(me);
   return { left, rank: me.out ? T.place || left + 1 : 1 + all.filter(c => c > mine).length, avg: left ? Math.round(total / left) : 0, tables: Math.ceil(T.field.length / seats.length) + 1 };
 }
+/* 떨어진 상대가 다시 들어오는가: 레지 마감 전이고 RE_MAX 번을 다 쓰지 않았으면 절반쯤은 돌아온다 */
+const back = [], reBot = o => regOpen() && (o.re | 0) < RE_MAX && Math.random() < 0.5;
 /* 다른 테이블들의 한 판: 테이블마다 두 사람이 붙는다. 스택이 블라인드에 비해 얕을수록 올인 승부가 잦다 */
 function simField() {
-  const f = T.field, out = [];
+  const f = T.field, out = []; back.length = 0;
   for (let t = Math.ceil(f.length / seats.length); t > 0 && f.length >= 2; t--) {
     const i = Math.floor(Math.random() * f.length); let j = Math.floor(Math.random() * (f.length - 1)); if (j >= i) j++;
     const a = f[i], b = f[j], small = Math.min(a.chips, b.chips), m = small / BB;
@@ -2465,15 +2495,21 @@ function simField() {
     const amt = allin ? small : Math.min(small, Math.max(BB, Math.round(BB * (1.5 + Math.random() * 7) / 10) * 10));
     const w = Math.random() < 0.5 ? a : b, l = w === a ? b : a;
     w.chips += amt; l.chips -= amt;
-    if (l.chips <= 0) { f.splice(f.indexOf(l), 1); out.push(l.name); T.busted++; }
+    if (l.chips <= 0) { if (reBot(l)) { l.chips = RE_CHIPS; l.re = (l.re | 0) + 1; T.entries++; T.chipsIn += RE_CHIPS; back.push(l.name); } else { f.splice(f.indexOf(l), 1); out.push(l.name); T.busted++; } }
   }
   return out;
 }
 /* 판이 끝난 뒤: 다른 테이블 진행, 내 순위. 빈자리는 다음 판이 시작될 때 채운다(tourneySeat) — 결과를 읽는 동안 탈락한 사람의 이름표·패가 남의 이름으로 바뀌지 않게 */
 function tourneyAfterHand() {
-  for (const p of G.players) if (p.out && !p._counted) { p._counted = true; T.busted++; }
+  for (const p of G.players) if (p.out && !p._counted) {
+    p._counted = true;
+    if (!p.isHuman && reBot(p)) { T.field.push({ name: p.name, chips: RE_CHIPS, re: (p.re | 0) + 1 }); T.entries++; T.chipsIn += RE_CHIPS; logLine(p.name + ' 리엔트리', 'dimmed'); }      // 다른 테이블에 다시 앉는다
+    else T.busted++;
+  }
   const gone = simField();
   if (gone.length) logLine('다른 테이블: ' + gone.join(', ') + ' 탈락', 'dimmed');
+  if (back.length) logLine('다른 테이블: ' + back.join(', ') + ' 리엔트리', 'dimmed');
+  if (T.on && !T.free && !T.closed && blind.level >= REG) { T.closed = true; toast('레지 마감 · ' + T.entries + '엔트리 · 총상금 ' + fmt(T.entries * T.fee)); logLine('레지 마감 · ' + T.entries + '엔트리 · 총상금 ' + fmt(T.entries * T.fee), 'h'); }
   const me = human();
   if (me.out) {
     /* 같은 판에 함께 탈락하면 판 시작 때 칩이 많던 사람이 윗순위 */
@@ -2527,13 +2563,13 @@ async function tourneySeat() {
         if (fit.length) n = any(fit); else { n.name = T_NAMES.find(k => T_WOMEN.has(k) === w && !T.seen.has(k)) || n.name; T.seen.add(n.name); }
       }
       T.field.splice(T.field.indexOf(n), 1); dress(p, id);
-      setName(p, n.name); p.tilt = p.seenBy = 0; p.chips = n.chips; p.out = false; p._counted = false;
+      setName(p, n.name); p.tilt = p.seenBy = 0; p.chips = n.chips; p.re = n.re | 0; p.out = false; p._counted = false;
       Actors.setOut(p, false); refreshChips(p); moved.push(n.name);
     }
     if (gone.some(p => p.left && p.seat === Dealer.buttonSeat)) Dealer.passOver(Engine.Hand.nextButton(G.players, G.dealer));
     updateHUD(); await Actors.neaten();
   });
-  if (moved.length) { logLine(moved.join(', ') + ' 테이블 이동으로 합류', 'dimmed'); toast((moved.length > 3 ? moved[0] + ' 외 ' + (moved.length - 1) + '명' : moved.join(', ')) + ' 합류 · 남은 ' + tLeft() + '명'); }
+  if (moved.length) { logLine(moved.join(', ') + ' 다른 테이블에서 옮겨 옴', 'dimmed'); toast((moved.length > 3 ? moved[0] + ' 외 ' + (moved.length - 1) + '명' : moved.join(', ')) + ' 옮겨 옴 · 남은 ' + tLeft() + '명'); }
   if (!T.final && T.field.length === 0 && tLeft() > 1) { T.final = true; toast('파이널 테이블 · 남은 ' + tLeft() + '명'); logLine('파이널 테이블', 'h'); }
 }
 
@@ -2553,7 +2589,7 @@ function clockDraw() {
     clockEl.onclick = () => { if (window.Struct) Struct.toggle(); else if (window.App) App.open('settings', 'game'); };
     document.getElementById('stats').prepend(clockEl);
   }
-  const an = anteNow(), html = '<b>' + fmt(SB) + ' / ' + fmt(BB) + (an ? '<small> (' + fmt(an) + ')</small>' : '') + '</b><span>' + (c.left >= 0 ? '<em>' + (c.left <= 0 ? '다음 판 업' : c.mm) + '</em>' : '') + (ts ? '<u>' + ts.left + '/' + T.entrants + '명 · ' + ts.rank + '위</u>' : '<i>' + (c.left >= 0 ? 'L' + (blind.level + 1) : '고정') + '</i>') + '</span>';
+  const an = anteNow(), html = '<b>' + fmt(SB) + ' / ' + fmt(BB) + (an ? '<small> (' + fmt(an) + ')</small>' : '') + '</b><span>' + (c.left >= 0 ? '<em>' + (c.left <= 0 ? '다음 판 업' : c.mm) + '</em>' : '') + (ts ? '<u>' + ts.left + '/' + (T.entries || T.entrants) + ' · ' + ts.rank + '위' + (regOpen() ? ' · 레지 L' + REG : '') + '</u>' : '<i>' + (c.left >= 0 ? 'L' + (blind.level + 1) : '고정') + '</i>') + '</span>';
   if (clockEl._h !== html) { clockEl._h = html; clockEl.innerHTML = html; }
   /* 읽어 주는 이름은 초마다 바뀌지 않게 분 단위로 */
   const al = '블라인드 ' + fmt(SB) + ' / ' + fmt(BB) + (an ? ', 빅 블라인드 앤티 ' + fmt(an) : '') + ', 레벨 ' + (blind.level + 1) + (c.left > 0 ? ', 약 ' + Math.ceil(c.left / 60000) + '분 뒤 ' + fmt(c.nl[0]) + ' / ' + fmt(c.nl[1]) : c.left === 0 ? ', 다음 판부터 오릅니다' : '') + (ts ? ', 남은 ' + ts.left + '명 가운데 ' + ts.rank + '위' : '') + '. 누르면 블라인드 구조를 봅니다';
@@ -2598,7 +2634,7 @@ function tvPaint(c, ts) {
   if (ts) {
     g.fillStyle = '#12301f'; g.fillRect(0, 344, W, H - 344);
     const cell = (x, k, v) => { g.fillStyle = '#9fb7a6'; g.font = '600 24px ' + F; g.fillText(k, x, 368); g.fillStyle = '#f4ead2'; g.font = '700 46px ' + F; g.fillText(v, x, 412); };
-    cell(W * 0.19, '남은 인원', ts.left + ' / ' + T.entrants); cell(W * 0.5, '평균 칩', fmt(ts.avg)); cell(W * 0.81, '내 순위', ts.rank + '위');
+    cell(W * 0.19, regOpen() ? '남은 / 엔트리' : '남은 인원', ts.left + ' / ' + (T.entries || T.entrants)); cell(W * 0.5, '평균 칩', fmt(ts.avg)); cell(W * 0.81, '내 순위', ts.rank + '위');
   }
   tv.tex.needsUpdate = true;
 }
@@ -2630,7 +2666,7 @@ G.structure = () => {
   for (let i = from; i < Math.max(12, blind.level + 9); i++) { const l = levelAt(i); rows.push({ lv: i + 1, sb: l[0], bb: l[1], ante: tour && !Net.on ? l[1] : 0, now: i === blind.level }); if (!st.min) break; }
   const ts = T.on ? tStat() : null;
   return { name: st.name, min: st.min, left: c.left, mm: c.mm, rows, start: plain() ? START_CHIPS : 0, friend: !!(window.Net && Net.on),
-    tour: tour ? { fee: FEE, entrants: T.entrants, tables: Math.ceil(T.entrants / seats.length), left: ts ? ts.left : 0, rank: ts ? ts.rank : 0, avg: ts ? ts.avg : 0, pool: T.entrants * FEE, prizes: T.prizes.map((p, i) => [i + 1, p, G.prize(i + 1)]) } : null };
+    tour: tour ? { fee: fee(), tier: TIERS[T.tier].name, entries: T.entries, reg: regOpen() ? REG - blind.level : 0, re: RE_MAX - T.re, entrants: T.entrants, tables: Math.ceil(T.entrants / seats.length), left: ts ? ts.left : 0, rank: ts ? ts.rank : 0, avg: ts ? ts.avg : 0, pool: (T.entries || T.entrants) * fee(), prizes: T.prizes.map((p, i) => [i + 1, p, G.prize(i + 1)]) } : null };
 };
 G.clock = () => { try { blindShow(); clockDraw(); if (window.Struct) Struct.tick(); } catch (e) {} };
 setInterval(G.clock, 500);

@@ -414,7 +414,8 @@ function list() {
     .map(([k, t, sub], i) => ({ t, sub, cls: 'chip game', key: String(i + 1), enter: k === (Game.opts.mode === 'tourney' ? 'tourney' : 'cash'), go: () => { if (k === 'tourney' && p.chips) Lounge.pick('swap'); else choose(k); } }));
   if (asking()) return Game.STAKES.map((s, i) => ({ t: s.name + ' ' + s.sb + '/' + s.bb, sub: !Game.canStake(i) ? '지갑 ' + fmt(s.need) + '부터' : Game.shot(i) ? '도전 · ' + fmt(Wallet.range(s.bb)[0]) + '칩부터' : fmt(Wallet.range(s.bb)[0]) + '칩부터', off: !Game.canStake(i), cls: 'chip stake', key: String(i + 1), enter: i === Game.opts.stake, go: () => { App.set('stake', i); tbl = true; idle(); hud(); Lounge.buttons(list()); } }));
   if (what === 'tourney' ? Wallet.cash < Game.FEE : !o.length) return [Wallet.canFill ? { t: '지갑 채우기', sub: '+' + fmt(Lounge.refill()), cls: 'next', enter: true, go: () => Lounge.pick('fill') } : { t: '내일 다시 채워져요', cls: 'chip', off: true }];
-  if (what === 'tourney') return [seat, { t: '참가하기', sub: fmt(Game.FEE), cls: 'next', key: 'Enter', enter: true, go: () => Lounge.pick('enter') }];
+  if (what === 'tourney') return Game.TIERS.map((t, i) => ({ t: t.name + ' 대회', sub: fmt(t.fee), cls: 'chip', i })).filter(b => b.i <= Game.ladder.top && b.i !== Game.tier() && Wallet.cash >= Game.TIERS[b.i].fee).map(b => Object.assign(b, { go: () => { Game.tier(b.i); idle(); hud(); Lounge.buttons(list()); } }))
+    .concat([seat, { t: Game.TIERS[Game.tier()].name + ' 대회 참가', sub: fmt(Game.FEE), cls: 'next', key: 'Enter', enter: true, go: () => Lounge.pick('enter') }]);
   return o.map((n, i) => ({ t: fmt(n), sub: holdem() ? Math.round(n / Game.wantBB) + 'BB' : undefined, cls: 'chip', on: n === pick, key: String(i + 1), go: () => { pick = n; Lounge.buttons(list()); } }))
     .concat({ t: '칩 받기', sub: fmt(pick), cls: 'next', key: 'Enter', enter: true, go: () => Lounge.pick('buy') });
 }
