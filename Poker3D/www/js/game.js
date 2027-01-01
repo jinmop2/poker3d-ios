@@ -165,7 +165,7 @@ function setupPlayers(saved) {
   G.handNo = saved.handNo ? saved.handNo : 0;
   if (saved.stats) Object.assign(G.stats, saved.stats);
 }
-function refreshChips(p) { Chips.setStack(p.stackGroup, p.chips + (p.late || 0)); Chips.setStack(p.betGroup, p.bet + (p.held || 0) + (p.dead || 0) - (p.late || 0)); }      // dead = 빅 블라인드 앤티: 블라인드와 한 더미로 내놓았다가 첫 베팅이 걷힐 때 팟으로 간다
+function refreshChips(p) { Chips.setStack(p.stackGroup, p.chips + (p.late || 0) - (p.owed || 0)); Chips.setStack(p.betGroup, p.bet + (p.held || 0) + (p.dead || 0) - (p.late || 0)); }      // dead = 빅 블라인드 앤티: 블라인드와 한 더미로 내놓았다가 첫 베팅이 걷힐 때 팟으로 간다
 
 /* ───────────── 작은 도우미 ───────────── */
 function setText(el, s) { if (el._t === s) return false; el._t = s; el.textContent = s; return true; }
@@ -906,6 +906,8 @@ function freeAmt(el, cx, cy, ax, ay, hw, pot) {      // pot = 팟 금액표: 바
   if (bc >= 200) for (let r = 18; r <= 78; r += 12) for (let a = 0; a < 12; a++) see(cx + r * Math.cos(a * 0.5236) * 1.3, cy + r * Math.sin(a * 0.5236));      // 이름표가 빽빽한 옆자리: 둘레를 넓혀 가며 빈 데를 찾는다
   el._dx = chipQ.x - cx; el._dy = chipQ.y - cy; return bc < 180;
 }
+/* 올인 쇼다운에서 건 칩이 서로 다를 때: 가장 적게 건 사람의 몫까지가 메인 팟, 그 위로 더 건 칩은 사이드 팟이다. 그 사람 더미의 금액표에 갈라 적는다 */
+function sideOf(p) { const L = G.hand.live(); if (L.length < 3) return 0; let lo = Infinity; for (const q of L) lo = Math.min(lo, q.total); return Math.max(0, Math.min(p.total - lo, p.held)); }
 function placeAmts(ms) {
   amtN = 0; const now0 = performance.now();
   const hide = Squeeze.active || !G.hand; if (!hide) findMine();
@@ -919,7 +921,7 @@ function placeAmts(ms) {
     const heap = p ? heapOf(g) : null; amtV.copy(g.position); amtV.y = P3D.TOP + (p ? 0.03 : 0.004); if (heap) { amtV.x += heap.x; amtV.z += heap.z; }
     const at = View.project(amtV, amtQ), seen = at.visible && at.x > -8 && at.x < innerWidth + 8, off = p ? Math.max(0.075, heap.r + 0.032) : Chips.footprint(g) + 0.012;      // 더미가 커지면 그만큼 비켜 선다
     if (p) { const s = seats[p.seat], d = p.seat === 0 ? -off : off; amtV.x += s.tan.x * d; amtV.z += s.tan.z * d; } else if (P3D.place) { amtV.x -= Math.sin(View.base) * off; amtV.z += Math.cos(View.base) * off; } else amtV.z += off;
-    const q = View.project(amtV, amtQ), t = (p ? '' : '팟 ') + (p && p.dead > 0 && v === p.dead ? '앤티 ' + fmt(v) : fmt(v)), hw = 9 + t.length * 4.2;      // 빅 블라인드 앤티는 블라인드와 갈라 적는다(20 + 20)
+    const q = View.project(amtV, amtQ), sd = p && p.held > 0 && !p.folded ? sideOf(p) : 0, t = (p ? '' : '팟 ') + (p && p.dead > 0 && v === p.dead ? '앤티 ' + fmt(v) : sd > 0 && sd < v ? fmt(v - sd) + ' + 사이드 ' + fmt(sd) : fmt(v)), hw = 9 + t.length * 4.2;      // 빅 블라인드 앤티는 블라인드와 갈라 적는다(20 + 20)
     const off0 = p ? 0 : Math.hypot(g.position.x - P3D.spots.pot.x, g.position.z - P3D.spots.pot.z);      // 이긴 사람에게 밀려 가는 팟: 금액은 그 사람 이름표(+)에 있으니 표는 두고 간다
     if (!seen || !q.visible || q.y < 40 || q.y > innerHeight - 40 || off0 > 0.14) { if (!el.hidden) el.hidden = true; continue; }
     /* 딜러가 끌어가는 베팅에는 금액을 달지 않는다: 몇 개가 한데 겹쳐 지나간다 */
@@ -1624,6 +1626,8 @@ async function giveBack(x) {
   if (!x) return;
   const p = G.players[x.seat], lone = G.hand.live().length < 2;
   if (!lone) logLine(who(p) + ' 남는 칩 ' + fmt(x.amount) + ' 돌려받음', 'dimmed');      // 다 접어서 이긴 판이면 따로 적지 않는다
+  /* 다 접어서 이긴 판: 낸 칩을 제 손으로 도로 가져가지 않는다. 그대로 두면 딜러가 팟과 함께 걷어 한꺼번에 밀어 준다(p.late = 아직 베팅 자리에 있는 몫, p.owed = 팟에 섞여 돌아올 몫) */
+  if (lone && !Net.on) { p.late = -x.amount; p.back = x.amount; updateHUD(); return; }
   if (Actors.takeBack) await within(Actors.takeBack(p, x.amount), p);
   refreshChips(p); updateHUD();
 }
@@ -1634,7 +1638,8 @@ async function collect(hold) {
   const keep = hold && Dealer.bury && Actors.pullBet ? bettors.filter(p => !p.folded && !(p.dead > 0)) : [];      // 앤티가 섞인 더미(빅 블라인드)는 여느 때처럼 통째로 걷는다
   for (const p of keep) p.held = (p.held || 0) + p.bet;
   const rest = bettors.filter(p => !keep.includes(p)), heldSum = G.players.reduce((a, p) => a + (p.held || 0), 0);
-  if (rest.length) await Dealer.collectBets(rest, H.pot() - heldSum);
+  const owe = G.players.reduce((a, p) => a + (p.back || 0), 0); for (const p of G.players) if (p.back > 0) { p.owed = p.back; p.back = p.late = 0; if (!rest.includes(p)) rest.push(p); }
+  if (rest.length) await Dealer.collectBets(rest, H.pot() - heldSum + owe);
   H.endRound();
   for (const p of G.players) { if (!p.folded && !p.allIn) { p.lastAction = ''; p.actKind = ''; } p.dead = p.late = 0; if (!(p.held > 0)) Chips.setStack(p.betGroup, 0); }
   pre = null;                  // 새 카드가 깔리면 미리 선택은 푼다(카드를 보고 다시 고르게 — 새 카드 뒤에 저절로 폴드되는 일이 없도록)
@@ -1944,6 +1949,7 @@ async function showdown() {
   Dealer.announce('win', { res, winners: names, title }); P3D.emit('win', { H, res, winners: names });
   const pay = new Map();
   for (const w of res.wins.concat(res.refunds)) pay.set(w.seat, (pay.get(w.seat) || 0) + w.amount);
+  for (const p of G.players) if (p.owed > 0) pay.set(p.seat, (pay.get(p.seat) || 0) + p.owed);      // 다 접어서 이긴 사람이 더 냈던 칩도 딜러가 함께 준다
   if (unused.length) { await sleep(250); await Dealer.pullUnused(G.boardCards, unused); await sleep(700); home(); }      // 당겨 뺀 보드를 보여 준 뒤에 시점을 돌린다
   else if (brag) { G.revealed = true; await tableHand(names[0], brag); await sleep(200); }      // 칩은 여느 쇼다운처럼 깐 패를 비켜서 온다
   else await sleep(400);
@@ -1956,6 +1962,7 @@ async function showdown() {
   if (G.players.some(p => p.held > 0)) { await bury; await payHeld(pay, beaten); }      // 딜러가 진 패를 엎은 손으로 칩을 걷는다(같은 손이라 차례로)
   else if (bury) { await bury; await Dealer.award([...pay].map(([seat, amount]) => ({ seat, amount })), G.players, beaten); }
   else await Dealer.award([...pay].map(([seat, amount]) => ({ seat, amount })), G.players, beaten);
+  for (const p of G.players) p.owed = p.back = 0;
   lookAt(null, true);                                // 칩이 건너가면 시선은 바로 가운데로
   H.settle(res);
   /* 친구 방 모드. 7-2 게임: 7-2 를 보여 주고 혼자 이기면 패를 받은 모두에게서 2BB 씩 받는다. 윈 더 버튼: 이긴 사람이 다음 판 버튼(방장이 정한다) */
@@ -2263,7 +2270,7 @@ function topUps(more, far) {
 function wipe() {
   G.hand = null; decided = false; G.revealed = false; G.runout = false; G.odds = null; winFive = null; handOver = false; pre = null; tableView = false; G.turn = -1; offer = null; G.waitNext = null; nextT = -1; ff = false; P3D.speed = G.opts.speed;
   Actors.turn(null); Actors.renew(); lookAt(null); unframe(); Chips.setStack(Dealer.potGroup, 0); Dealer.hush();
-  for (const p of G.players) { Object.assign(p, { lastAction: '', actKind: '', shown: '', won: false, wonAmt: 0, mucked: false, tabled: false, inHand: false, folded: false, allIn: false, bet: 0, total: 0 }); refreshChips(p); }
+  for (const p of G.players) { Object.assign(p, { lastAction: '', actKind: '', shown: '', won: false, wonAmt: 0, mucked: false, tabled: false, inHand: false, folded: false, allIn: false, bet: 0, total: 0, owed: 0, back: 0 }); refreshChips(p); }
 }
 G._net = {
   people, NAMES,
