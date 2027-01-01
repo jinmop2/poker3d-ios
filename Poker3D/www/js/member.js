@@ -7,7 +7,7 @@
 'use strict';
 const $ = id => document.getElementById(id), NM = 'p3d.name', SEEN = 'p3d.member';
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
-const clean = s => String(s == null ? '' : s).normalize('NFC').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 8);
+const clean = s => { const v = String(s == null ? '' : s).normalize('NFC').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 8); return v && Words.name(v) ? '손님' : v; };      // 금지어가 든 이름은 '손님'으로
 const mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
 const btn = (t, cls, f) => { const b = mk('button', cls, t); b.type = 'button'; b.onclick = f; return b; };
 const KIND = { guest: '게스트', apple: 'Apple 계정', google: 'Google 계정' };
@@ -16,7 +16,8 @@ let box = null, pill = null, el = {}, busy = false, note = '', sure = false, sur
 
 const name = () => clean(store.get(NM) || '');
 function rename(v) {
-  v = clean(v); store.set(NM, v); el.name.value = v;
+  const why = v ? Words.name(v) : ''; if (why) { note = '닉네임: ' + why; v = ''; if (el.msg) el.msg.textContent = note; } else v = clean(v);
+  store.set(NM, v); el.name.value = v;
   const p = $('partyName'); if (p && p.value !== v) { p.value = v; p.dispatchEvent(new Event('change')); }      // 친구랑 하기 창이 열려 있었다면 거기에도
   if (C()) Cloud.push(); tag();
 }

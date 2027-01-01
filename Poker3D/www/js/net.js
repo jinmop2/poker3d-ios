@@ -23,9 +23,9 @@ const G = () => window.Game;
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
 const int = (v, a, b) => Number.isInteger(v) && v >= a && v <= b, card = v => int(v, 0, 51);
 const wash = (s, no, n) => String(s == null ? '' : s).normalize('NFC').replace(no, '').trim().slice(0, n);
-const clean = s => wash(s, /[^\p{L}\p{N} ._-]/gu, 8) || '손님';
+const clean = s => { const v = wash(s, /[^\p{L}\p{N} ._-]/gu, 8); return v && !Words.name(v) ? v : '손님'; };      // 금지어가 든 이름은 '손님'으로
 /* 채팅 글: 이름과 같이 씻되 문장 부호와 그림 글자는 남긴다(줄바꿈·보이지 않는 글자·방향을 바꾸는 글자는 버린다). 끝에서 그림 글자가 반으로 잘리면 뗀다 */
-const TALK = 120, HOLD = 12000, line = s => wash(String(s == null ? '' : s).replace(/\s+/g, ' '), /[^\p{L}\p{N}\p{P}\p{S} \u200d\ufe0f]/gu, TALK).replace(/[\ud800-\udbff]$/, '');
+const TALK = 120, HOLD = 12000, line = s => Words.mask(wash(String(s == null ? '' : s).replace(/\s+/g, ' '), /[^\p{L}\p{N}\p{P}\p{S} \u200d\ufe0f]/gu, TALK).replace(/[\ud800-\udbff]$/, ''));      // 금지어는 가린다(보낼 때도 받을 때도)
 /* 같은 이름이 둘이면 뒤에 번호를 붙인다(이름을 안 적으면 모두 '손님'이다) */
 const uniq = (name, used) => { let s = name, k = 2; while (used.includes(s)) s = name.slice(0, 7) + k++; return s; };
 const b64 = u => btoa(String.fromCharCode.apply(null, u)), un64 = s => Uint8Array.from(atob(String(s)), c => c.charCodeAt(0));
@@ -540,7 +540,7 @@ function build() {
   const hd = mk('header'), x = btn('', 'x', () => panel(false)); x.setAttribute('aria-label', '닫기'); hd.append(mk('h2', '', '친구랑 하기'), x);
   const body = mk('div', 'body'), row = mk('div', 'row'), lb = mk('label', 'lb', '내 이름'); lb.htmlFor = 'partyName';
   el.name = mk('input'); el.name.id = 'partyName'; el.name.type = 'text'; el.name.maxLength = 8; el.name.autocomplete = 'off'; el.name.placeholder = '8자까지'; el.name.value = store.get(NM) || '';
-  el.name.onchange = () => { el.name.value = el.name.value ? clean(el.name.value) : ''; store.set(NM, el.name.value); if (S) { publish(); advertise(); } if (fr()) Friends.rename(); };
+  el.name.onchange = () => { const why = el.name.value ? Words.name(el.name.value) : ''; if (why) { note = '닉네임: ' + why; el.name.value = ''; setTimeout(draw, 0); } el.name.value = el.name.value ? clean(el.name.value) : ''; store.set(NM, el.name.value); if (S) { publish(); advertise(); } if (fr()) Friends.rename(); };
   if (window.Friends) Friends.change(() => { el.key = ''; draw(); });
   el.name.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') el.name.blur(); });
   row.append(lb, el.name); el.main = mk('div'); el.msg = mk('p', 'info'); el.msg.setAttribute('role', 'status');

@@ -1082,7 +1082,7 @@ function frSend(id, x, chip) {
     Chat.block(c); delete D.rooms[id]; save(); if (U) { U.go(''); U.tip(chip.act === 'rep' ? '신고 접수 · 차단함' : '차단함'); } refresh(); return false;
   }
   if (!window.Chat || !f) { tip('친구 목록에 없는 사람'); return false; }
-  put(id, '', x); Chat.send(c, x).then(ok => { if (!ok) { put(id, '*', '보내지 못함'); if (U) U.sync(id); } }); if (U) U.sync(id); return true;
+  x = Words.mask(x); put(id, '', x); Chat.send(c, x).then(ok => { if (!ok) { put(id, '*', '보내지 못함'); if (U) U.sync(id); } }); if (U) U.sync(id); return true;
 }
 function frGot(m) {
   const id = 'f:' + m.f, r = room(id); r.n = m.n; const name = frName(id); put(id, name, m.x, 0, m.inv); if (U) U.sync(id);

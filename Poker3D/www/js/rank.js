@@ -5,7 +5,7 @@ const Rank = (() => {
 'use strict';
 const C = () => window.Cloud && Cloud.on ? Cloud : null, fmt = n => Math.round(n).toLocaleString('ko-KR');
 const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
-const clean = s => String(s == null ? '' : s).normalize('NFC').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 8) || '손님';
+const clean = s => { const v = String(s == null ? '' : s).normalize('NFC').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 8); return v && Words.name(v) ? '손님' : v || '손님'; };      // 금지어가 든 이름은 '손님'으로
 const week = () => Math.floor((Date.now() / 864e5 + 3) / 7);                 // 월요일(UTC)에 바뀐다
 const myName = () => { try { return clean(localStorage.getItem('p3d.name')); } catch (e) { return '손님'; } };
 let wkBase = null, last = 0, lastKey = '';

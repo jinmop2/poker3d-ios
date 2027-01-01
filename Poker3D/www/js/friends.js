@@ -14,7 +14,7 @@ const FK = 'p3d.fc', LK = 'p3d.friends', NM = 'p3d.name', ABC = 'abcdefghjkmnpqr
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
 const C = () => window.Cloud && Cloud.on ? Cloud : null;
 const ok = c => typeof c === 'string' && c.length === 8 && /[a-z]/.test(c) && [...c].every(x => ABC.includes(x));
-const clean = s => String(s == null ? '' : s).normalize('NFC').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 8) || '손님';
+const clean = s => { const v = String(s == null ? '' : s).normalize('NFC').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 8); return v && Words.name(v) ? '손님' : v || '손님'; };      // 금지어가 든 이름은 '손님'으로
 const show = c => (c.slice(0, 4) + '-' + c.slice(4)).toUpperCase();
 /* 받은 글에서 친구 코드를 찾는다(줄표·빈칸·대소문자는 가리지 않는다). 방 코드는 숫자뿐이라 걸리지 않는다 */
 function parse(text) {

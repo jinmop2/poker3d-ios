@@ -6,9 +6,9 @@
 const Chat = (() => {
 'use strict';
 const C = () => window.Cloud && Cloud.on && window.Friends && Friends.on ? Cloud : null;
-const clean = s => String(s == null ? '' : s).normalize('NFC').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 8) || '손님';
+const clean = s => { const v = String(s == null ? '' : s).normalize('NFC').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 8); return v && Words.name(v) ? '손님' : v || '손님'; };      // 금지어가 든 이름은 '손님'으로
 const INV = /^\[\[초대:(\d{6,8})\]\]$/;
-const text = s => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300);
+const text = s => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300), say = s => Words.mask(text(s));
 const rid = () => { const a = new Uint8Array(10); crypto.getRandomValues(a); return Array.from(a, x => 'abcdefghijklmnopqrstuvwxyz0123456789'[x % 36]).join(''); };
 const myName = () => { try { return clean(localStorage.getItem('p3d.name')); } catch (e) { return '손님'; } };
 const fns = [], seen = new Set(); let claimed = '', busy = false, again = false, blocks = null, stop = null, heard = '';
@@ -21,7 +21,7 @@ async function claim() {
   return r.ok;
 }
 async function send(code, x) {
-  x = text(x); const c = C(); if (!c || !x || !/^[a-z0-9]{8}$/.test(code) || !await claim()) return false;
+  x = INV.test(x) ? x : say(x); const c = C(); if (!c || !x || !/^[a-z0-9]{8}$/.test(code) || !await claim()) return false;
   return (await c.db('PUT', 'm/' + code + '/' + rid(), { f: Friends.code, n: myName(), x, at: c.NOW })).ok;
 }
 async function poll() {
@@ -33,7 +33,7 @@ async function poll() {
       if (/^[a-z0-9]{6,24}$/.test(k)) c.db('DELETE', 'm/' + Friends.code + '/' + k);
       if (seen.has(k)) continue; seen.add(k); if (seen.size > 400) seen.clear();      // 지우는 사이에 다시 읽혀도 한 번만
       if (!friends.has(v.f) || bl().has(v.f)) continue;
-      const m = { f: v.f, n: clean(v.n), x: text(v.x), t: +v.at || Date.now() }, iv = INV.exec(m.x); if (iv) { m.inv = iv[1]; m.x = '방으로 초대했어요'; } if (m.x) for (const f of fns) try { f(m); } catch (e) { /* 받는 쪽의 일 */ }
+      const m = { f: v.f, n: clean(v.n), x: INV.test(text(v.x)) ? text(v.x) : say(v.x), t: +v.at || Date.now() }, iv = INV.exec(m.x); if (iv) { m.inv = iv[1]; m.x = '방으로 초대했어요'; } if (m.x) for (const f of fns) try { f(m); } catch (e) { /* 받는 쪽의 일 */ }
     }
   } finally { busy = false; if (again) { again = false; poll(); } }
 }
