@@ -9,6 +9,13 @@ const clean = s => { const v = String(s == null ? '' : s).normalize('NFC').repla
 const week = () => Math.floor((Date.now() / 864e5 + 3) / 7);                 // 월요일(UTC)에 바뀐다
 const myName = () => { try { return clean(localStorage.getItem('p3d.name')); } catch (e) { return '손님'; } };
 let wkBase = null, last = 0, lastKey = '';
+/* 서버는 뱅크롤이 한꺼번에 뛰는 글을 받지 않는다: 여유(k)는 10만까지, 한 시간에 18만씩 찬다. 넘는 몫은 다음 번에 마저 올린다 */
+const CAP = 100000, RATE = 0.05, FIRST = 200000; let gate = null;
+async function gateOf(c) {
+  if (gate && gate.u === c.user.uid) return gate;
+  const r = await c.db('GET', 'rank/' + c.user.uid); if (!r.ok) return null; const v = r.json;
+  return gate = v && typeof v.b === 'number' ? { u: c.user.uid, b: v.b, k: typeof v.k === 'number' ? v.k : CAP, t: Math.min(Date.now(), (+v.at || 0) + 120000) } : { u: c.user.uid, b: null, k: CAP, t: Date.now() };
+}
 function mine() {
   const c = C(), b = c ? c.worth() : -1; if (b < 0) return null;
   const wk = week(); if (!wkBase) wkBase = Phone.store('rank') || {};
@@ -18,7 +25,12 @@ function mine() {
 async function push(force) {
   const c = C(), m = mine(); if (!c || !m || !c.user) return false;
   const key = JSON.stringify(m); if (!force && (key === lastKey || Date.now() - last < 60000)) return false;
-  last = Date.now(); const r = await c.db('PUT', 'rank/' + c.user.uid, Object.assign({ at: c.NOW }, m)); if (r.ok) lastKey = key; return r.ok;
+  last = Date.now(); const g = await gateOf(c); if (!g) return false; let b = m.b, k;
+  if (g.b == null) { b = Math.min(b, FIRST); k = CAP; }
+  else { const a = Math.max(0, Math.floor(Math.min(CAP, g.k + Math.max(0, Date.now() - g.t) * RATE)) - 1), up = b - g.b; if (up > a) { b = g.b + a; k = 0; } else k = Math.min(CAP, a - Math.max(0, up)); }
+  const r = await c.db('PUT', 'rank/' + c.user.uid, Object.assign({ at: c.NOW }, m, { b, k, w: Math.min(m.w, b) }));
+  if (r.ok) { gate = { u: c.user.uid, b, k, t: Date.now() }; lastKey = b === m.b ? key : ''; } else gate = null;      // 안 받아 주면 서버의 줄을 다시 읽고 맞춘다
+  return r.ok;
 }
 const rows = j => Object.entries(j && typeof j === 'object' ? j : {}).map(([u, v]) => v && typeof v === 'object' ? { u, n: clean(v.n), b: +v.b || 0, w: +v.w || 0, wk: v.wk | 0, fc: String(v.fc || '') } : null).filter(Boolean);
 const cache = {};

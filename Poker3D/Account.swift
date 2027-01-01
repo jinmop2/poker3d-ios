@@ -181,7 +181,8 @@ extension Account: ASAuthorizationControllerDelegate {
         appleController = nil
         if let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
            let data = credential.identityToken, let token = String(data: data, encoding: .utf8) {
-            reply(id, ["token": token])
+            let code = credential.authorizationCode.flatMap { String(data: $0, encoding: .utf8) } ?? ""      // 탈퇴할 때 애플 쪽 연결을 끊는 데 쓴다
+            reply(id, ["token": token, "code": code])
         } else {
             reply(id, ["error": "fail"])
         }

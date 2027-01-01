@@ -1630,7 +1630,7 @@ async function giveBack(x) {
   const p = G.players[x.seat], lone = G.hand.live().length < 2;
   if (!lone) logLine(who(p) + ' 남는 칩 ' + fmt(x.amount) + ' 돌려받음', 'dimmed');      // 다 접어서 이긴 판이면 따로 적지 않는다
   /* 다 접어서 이긴 판: 낸 칩은 제 앞에 그대로 둔다. 딜러가 나머지 칩을 모아 밀어 주면 그때 함께 가져온다(p.owed = 이미 내 것이지만 아직 베팅 자리에 있는 몫) */
-  if (lone && !Net.on) { p.owed = x.amount; updateHUD(); return; }
+  if (lone) { p.owed = x.amount; updateHUD(); return; }
   if (Actors.takeBack) await within(Actors.takeBack(p, x.amount), p);
   refreshChips(p); updateHUD();
 }
@@ -1638,7 +1638,7 @@ async function giveBack(x) {
  * p.held = 그렇게 베팅 자리에 남아 있는 칩. 접은 사람이 낸 칩과 앤티는 여느 때처럼 팟으로 */
 async function collect(hold) {
   const H = G.hand, bettors = G.players.filter(p => p.bet > 0);
-  const lone = !Net.on && H.live().length === 1 && Actors.pullBet ? H.live()[0] : null;      // 다 접어서 이긴 사람: 낸 칩은 제 앞에 둔다
+  const lone = H.live().length === 1 && Actors.pullBet ? H.live()[0] : null;      // 다 접어서 이긴 사람: 낸 칩은 제 앞에 둔다
   const keep = hold && Dealer.bury && Actors.pullBet ? bettors.filter(p => !p.folded && !(p.dead > 0)) : lone && lone.bet > 0 && !(lone.dead > 0) ? [lone] : [];
   if (lone && !keep.length && lone.owed > 0 && !(lone.held > 0)) { Chips.setStack(lone.betGroup, 0); lone.owed = 0; refreshChips(lone); }      // 앤티가 섞인 더미(빅 블라인드)는 여느 때처럼 통째로 걷는다
   for (const p of keep) p.held = (p.held || 0) + p.bet;

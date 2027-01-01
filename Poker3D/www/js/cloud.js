@@ -103,6 +103,10 @@ async function signIn(kind) {
 async function signOut() { await push(); A = null; saved = null; pending = null; wrote = ''; keep(); }      // 나가기 전에 지금 것을 적어 둔다
 async function remove() {
   const t = await token(); if (!t) return '인터넷 연결 확인';
+  if (A.kind === 'apple') {      // 애플 쪽의 '이 앱에 로그인' 연결도 끊는다(애플 심사 규정). 한 번 더 확인 창이 뜬다
+    const got = await ask('auth', { kind: 'apple', nonce: '', client: '' }, 180000); if (!got.token) return got.error === 'cancel' ? '취소' : '애플 확인 안 됨';
+    if (got.code) await req('POST', (CF.auth || 'https://identitytoolkit.googleapis.com') + '/v2/accounts:revokeToken' + KEYQ, { providerId: 'apple.com', tokenType: 'CODE', token: got.code, idToken: t });
+  }
   await req('DELETE', dbUrl('u/' + A.uid, t));
   await req('DELETE', dbUrl('rank/' + A.uid, t)); { const fc = store.get('p3d.fc'); if (/^[a-z0-9]{8}$/.test(fc || '')) await req('DELETE', dbUrl('fc/' + fc, t)); }      // 순위 줄과 친구 코드의 주인 표시도 지운다
   const r = await req('POST', AUTH + 'delete' + KEYQ, { idToken: t });
