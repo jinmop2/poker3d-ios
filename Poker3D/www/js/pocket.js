@@ -354,7 +354,7 @@ function map(glow) {
   for (let k = 0; k < 169; k++) {
     const [i, j] = cell(k), x = j * cw, y = i * ch, w = cw - 1, z = ch - 1; let p = done ? q.P[k] : 0; if (p < 0.04) p = 0; if (p > 0.96) p = 1;
     g.fillStyle = '#2a211c'; g.fillRect(x, y, w, z); if (p) { g.fillStyle = call ? '#2f67a9' : '#cc9025'; g.fillRect(x, y, w * p, z); }
-    if (few && (ch < 9 || i !== j && k !== q.k)) continue; const yes = call ? '#fffaf0' : '#1a1206', no = done ? '#a39a8b' : k === q.k ? '#fff8ea' : '#75695c', ink = c => { g.fillStyle = c; g.fillText(NAMES[k], x + w / 2, y + z / 2 + (few ? 0 : 0.5)); }, part = (c, a, b) => { g.save(); g.beginPath(); g.rect(x + w * a, y, w * (b - a), z); g.clip(); ink(c); g.restore(); };
+    if (few && (ch < 9 || i !== j && k !== q.k)) continue; const yes = call ? '#fffaf0' : '#1a1206', no = done ? '#a39a8b' : k === q.k ? '#fff8ea' : '#75695c', ink = c => { g.fillStyle = c; g.fillText(I18n.t(NAMES[k]), x + w / 2, y + z / 2 + (few ? 0 : 0.5)); }, part = (c, a, b) => { g.save(); g.beginPath(); g.rect(x + w * a, y, w * (b - a), z); g.clip(); ink(c); g.restore(); };
     if (p === 0 || p === 1) ink(p ? yes : no); else { part(yes, 0, p); part(no, p, 1); }      // 섞어 치는 칸은 글자색도 반씩
   }
   const [i, j] = cell(q.k); g.lineWidth = 2; g.strokeStyle = '#15100d'; g.strokeRect(j * cw - 2, i * ch - 2, cw + 3, ch + 3); g.strokeStyle = '#fff8ea'; g.strokeRect(j * cw - 0.5, i * ch - 0.5, cw, ch);

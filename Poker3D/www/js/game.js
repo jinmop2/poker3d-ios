@@ -2686,19 +2686,19 @@ function tvPaint(c, ts) {
   g.fillStyle = '#12301f'; g.fillRect(0, 0, W, 64);
   g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillStyle = '#e9c46a'; g.font = '700 36px ' + F;
-  g.fillText((T.on ? '토너먼트' : '캐시 ' + (plain() ? '게임' : STAKES[stake].sb + '/' + STAKES[stake].bb)) + '  ·  LEVEL ' + (blind.level + 1), W / 2, 34);
+  g.fillText(I18n.t((T.on ? '토너먼트' : '캐시 ' + (plain() ? '게임' : STAKES[stake].sb + '/' + STAKES[stake].bb)) + '  ·  LEVEL ' + (blind.level + 1)), W / 2, 34);
   if (!ts) { g.fillStyle = '#9aa3a8'; g.font = '600 26px ' + F; g.fillText('BLINDS', W / 2, 96); }
   const bt = fmt(SB) + ' / ' + fmt(BB);
   g.fillStyle = '#ffffff'; g.font = '700 ' + y.bf + 'px ' + F;
   const bw = g.measureText(bt).width; if (bw > W - 40) g.font = '700 ' + Math.floor(y.bf * (W - 40) / bw) + 'px ' + F;        // 큰 단계(10,000 / 20,000 …)에서도 화면 안에
-  g.fillText(bt, W / 2, y.bl);
+  g.fillText(I18n.t(bt), W / 2, y.bl);
   if (c.left >= 0) {
-    g.fillStyle = c.left <= 60000 ? '#ff6b5e' : '#7fe0a0'; g.font = '700 ' + (c.left <= 0 ? Math.round(y.tf * 0.8) : y.tf) + 'px ' + F; g.fillText(c.left <= 0 ? '다음 판 업' : c.mm, W / 2, y.tm);
+    g.fillStyle = c.left <= 60000 ? '#ff6b5e' : '#7fe0a0'; g.font = '700 ' + (c.left <= 0 ? Math.round(y.tf * 0.8) : y.tf) + 'px ' + F; g.fillText(I18n.t(c.left <= 0 ? '다음 판 업' : c.mm), W / 2, y.tm);
     g.fillStyle = '#9aa3a8'; g.font = '600 32px ' + F; g.fillText('NEXT  ' + fmt(c.nl[0]) + ' / ' + fmt(c.nl[1]), W / 2, y.nx);
-  } else { g.fillStyle = '#9aa3a8'; g.font = '600 40px ' + F; g.fillText('블라인드 고정', W / 2, y.tm); }
+  } else { g.fillStyle = '#9aa3a8'; g.font = '600 40px ' + F; g.fillText(I18n.t('블라인드 고정'), W / 2, y.tm); }
   if (ts) {
     g.fillStyle = '#12301f'; g.fillRect(0, 344, W, H - 344);
-    const cell = (x, k, v) => { g.fillStyle = '#9fb7a6'; g.font = '600 24px ' + F; g.fillText(k, x, 368); g.fillStyle = '#f4ead2'; g.font = '700 46px ' + F; g.fillText(v, x, 412); };
+    const cell = (x, k, v) => { g.fillStyle = '#9fb7a6'; g.font = '600 24px ' + F; g.fillText(I18n.t(k), x, 368); g.fillStyle = '#f4ead2'; g.font = '700 46px ' + F; g.fillText(v, x, 412); };
     cell(W * 0.19, regOpen() ? '남은 / 엔트리' : '남은 인원', ts.left + ' / ' + (T.entries || T.entrants)); cell(W * 0.5, '평균 칩', fmt(ts.avg)); cell(W * 0.81, '내 순위', ts.rank + '위');
   }
   tv.tex.needsUpdate = true;

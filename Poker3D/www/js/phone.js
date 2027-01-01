@@ -189,10 +189,10 @@ function paint(card) {
   const b = g.createLinearGradient(0, 0, 0, SH); b.addColorStop(0, '#0b2018'); b.addColorStop(0.6, '#0f3022'); b.addColorStop(1, '#091a13'); g.fillStyle = b; g.fillRect(0, 0, SW, SH);
   g.beginPath(); g.ellipse(SW / 2, SH + 90, 300, 250, 0, 0, 7); g.fillStyle = '#17603f'; g.fill(); g.lineWidth = 4; g.strokeStyle = '#d6a94a'; g.stroke();
   g.fillStyle = '#000'; g.beginPath(); g.arc(SW / 2, 38, 11, 0, 7); g.fill();
-  g.textAlign = 'center'; g.fillStyle = '#f7f1e4'; g.font = '600 124px ' + FONT; g.fillText(clock(d), SW / 2, 212); g.font = '500 34px ' + FONT; g.fillStyle = '#d8d0c0'; g.fillText(day(d), SW / 2, 268);
+  g.textAlign = 'center'; g.fillStyle = '#f7f1e4'; g.font = '600 124px ' + FONT; g.fillText(I18n.t(clock(d)), SW / 2, 212); g.font = '500 34px ' + FONT; g.fillStyle = '#d8d0c0'; g.fillText(day(d), SW / 2, 268);
   if (card) {
     box(26, 316, SW - 52, 148, 28); g.fillStyle = card.hot ? '#d6a94a' : '#2b2622'; g.fill(); g.textAlign = 'left'; g.fillStyle = card.hot ? '#1b1512' : '#f3ecdd';
-    g.font = '600 38px ' + FONT; g.fillText(cut(card.t, SW - 100), 50, 378); g.font = '500 33px ' + FONT; if (!card.hot) g.fillStyle = '#c9c0b0'; g.fillText(cut(card.s, SW - 100), 50, 432);
+    g.font = '600 38px ' + FONT; g.fillText(I18n.t(cut(card.t, SW - 100)), 50, 378); g.font = '500 33px ' + FONT; if (!card.hot) g.fillStyle = '#c9c0b0'; g.fillText(cut(card.s, SW - 100), 50, 432);
   }
   box(SW / 2 - 62, SH - 34, 124, 7, 3.5); g.fillStyle = 'rgba(247,241,228,.8)'; g.fill(); g.restore(); scr.tex.needsUpdate = true;
 }

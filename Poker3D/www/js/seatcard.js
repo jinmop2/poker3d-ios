@@ -25,12 +25,12 @@ function drawFront(g, no) {
   g.fillStyle = IVORY; g.fillRect(0, 0, 900, 600);
   g.fillStyle = GREEN; g.fillRect(0, 0, 900, 148); g.fillStyle = GOLD; g.fillRect(0, 148, 900, 7);
   g.textBaseline = 'alphabetic';
-  g.textAlign = 'left'; g.fillStyle = '#f0dca6'; g.font = '600 84px ' + FONT; g.fillText(kind === 'c' ? '캐시 게임' : '토너먼트', 42, 105);
-  g.textAlign = 'right'; g.fillStyle = IVORY; g.font = '500 58px ' + FONT; g.fillText(kind === 'c' && tag ? tag : '테이블 1', 858, 97);
+  g.textAlign = 'left'; g.fillStyle = '#f0dca6'; g.font = '600 84px ' + FONT; g.fillText(I18n.t(kind === 'c' ? '캐시 게임' : '토너먼트'), 42, 105);
+  g.textAlign = 'right'; g.fillStyle = IVORY; g.font = '500 58px ' + FONT; g.fillText(I18n.t(kind === 'c' && tag ? tag : '테이블 1'), 858, 97);
   /* 자리 번호: 숫자와 '번' 을 한 덩어리로 가운데에 */
   g.fillStyle = INK; g.textAlign = 'left'; const n = String(no); g.font = '700 372px ' + FONT; const a = g.measureText(n).width; g.font = '600 168px ' + FONT; const b = g.measureText('번').width, x = 450 - (a + 14 + b) / 2;
-  g.font = '700 372px ' + FONT; g.fillText(n, x, 468); g.font = '600 168px ' + FONT; g.fillText('번', x + a + 14, 460);
-  g.fillStyle = GREEN; g.font = '600 56px ' + FONT; g.fillText(kind === 'c' ? '칩 ' + fmt(me().chips) : '시작 칩 ' + fmt(Game.START_CHIPS), 42, 562);
+  g.font = '700 372px ' + FONT; g.fillText(I18n.t(n), x, 468); g.font = '600 168px ' + FONT; g.fillText('번', x + a + 14, 460);
+  g.fillStyle = GREEN; g.font = '600 56px ' + FONT; g.fillText(I18n.t(kind === 'c' ? '칩 ' + fmt(me().chips) : '시작 칩 ' + fmt(Game.START_CHIPS)), 42, 562);
   g.strokeStyle = 'rgba(18,58,43,.28)'; g.lineWidth = 3; rr(g, 12, 12, 876, 576, 24); g.stroke();
 }
 function drawBack(g) {

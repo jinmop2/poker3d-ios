@@ -37,7 +37,10 @@ function build() {
   sign.append(lb, el.name);
   const foot = mk('div', 'foot'); el.date = mk('span', 'date'); el.stamp = mk('span', 'stamp'); el.stamp.setAttribute('aria-hidden', 'true'); foot.append(el.date, el.stamp);
   el.main = mk('div', 'acts'); el.msg = mk('p', 'info'); el.msg.setAttribute('role', 'status');
-  box.append(x, hd, el.rules, sign, foot, el.main, el.msg); document.body.appendChild(box);
+  /* 언어: 가입 신청서에서 고른다(처음에는 한국어에 표시) */
+  el.lang = mk('div', 'lang'); el.lang.setAttribute('role', 'radiogroup'); el.lang.setAttribute('aria-label', '언어');
+  for (const k in I18n.LANGS) { const b = mk('button', '', ''); b.type = 'button'; b.dataset.raw = '1'; b.textContent = I18n.LANGS[k]; b.setAttribute('role', 'radio'); b.onclick = () => { I18n.set(k); draw(); }; b.dataset.k = k; el.lang.appendChild(b); }
+  box.append(x, hd, el.lang, el.rules, sign, foot, el.main, el.msg); document.body.appendChild(box);
   document.addEventListener('pointerdown', e => { if (!box.hidden && !box.contains(e.target) && e.target !== pill && !pill.contains(e.target) && !$('gameMenu').contains(e.target)) panel(false); }, true);
   addEventListener('keydown', e => { if (e.key === 'Escape' && !box.hidden) { e.preventDefault(); e.stopPropagation(); panel(false); } }, true);
 }
@@ -59,6 +62,7 @@ function stamp(text, kind) {
 function draw() {
   if (!box || box.hidden) return;
   el.main.textContent = ''; el.rules.textContent = ''; el.date.textContent = today();
+  for (const b of el.lang.children) b.setAttribute('aria-checked', b.dataset.k === I18n.lang ? 'true' : 'false');
   const c = C(), u = c && c.user, kind = !c ? 'local' : u ? u.kind : 'guest', signed = kind === 'apple' || kind === 'google';
   el.title.textContent = signed ? '회원 약정서' : '회원 가입 신청서';
   el.no.textContent = signed ? 'No. ' + memberNo(u.uid) : 'No. ______';
