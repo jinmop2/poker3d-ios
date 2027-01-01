@@ -165,7 +165,7 @@ function setupPlayers(saved) {
   G.handNo = saved.handNo ? saved.handNo : 0;
   if (saved.stats) Object.assign(G.stats, saved.stats);
 }
-function refreshChips(p) { Chips.setStack(p.stackGroup, p.chips + (p.late || 0) - (p.owed || 0)); Chips.setStack(p.betGroup, p.bet + (p.held || 0) + (p.dead || 0) - (p.late || 0)); }      // dead = 빅 블라인드 앤티: 블라인드와 한 더미로 내놓았다가 첫 베팅이 걷힐 때 팟으로 간다
+function refreshChips(p) { Chips.setStack(p.stackGroup, p.chips + (p.late || 0) - (p.owed || 0)); Chips.setStack(p.betGroup, p.bet + (p.held || 0) + (p.dead || 0) - (p.late || 0) + (p.owed || 0)); }      // dead = 빅 블라인드 앤티: 블라인드와 한 더미로 내놓았다가 첫 베팅이 걷힐 때 팟으로 간다
 
 /* ───────────── 작은 도우미 ───────────── */
 function setText(el, s) { if (el._t === s) return false; el._t = s; el.textContent = s; return true; }
@@ -1629,8 +1629,8 @@ async function giveBack(x) {
   if (!x) return;
   const p = G.players[x.seat], lone = G.hand.live().length < 2;
   if (!lone) logLine(who(p) + ' 남는 칩 ' + fmt(x.amount) + ' 돌려받음', 'dimmed');      // 다 접어서 이긴 판이면 따로 적지 않는다
-  /* 다 접어서 이긴 판: 낸 칩을 제 손으로 도로 가져가지 않는다. 그대로 두면 딜러가 팟과 함께 걷어 한꺼번에 밀어 준다(p.late = 아직 베팅 자리에 있는 몫, p.owed = 팟에 섞여 돌아올 몫) */
-  if (lone && !Net.on) { p.late = -x.amount; p.back = x.amount; updateHUD(); return; }
+  /* 다 접어서 이긴 판: 낸 칩은 제 앞에 그대로 둔다. 딜러가 나머지 칩을 모아 밀어 주면 그때 함께 가져온다(p.owed = 이미 내 것이지만 아직 베팅 자리에 있는 몫) */
+  if (lone && !Net.on) { p.owed = x.amount; updateHUD(); return; }
   if (Actors.takeBack) await within(Actors.takeBack(p, x.amount), p);
   refreshChips(p); updateHUD();
 }
@@ -1638,11 +1638,12 @@ async function giveBack(x) {
  * p.held = 그렇게 베팅 자리에 남아 있는 칩. 접은 사람이 낸 칩과 앤티는 여느 때처럼 팟으로 */
 async function collect(hold) {
   const H = G.hand, bettors = G.players.filter(p => p.bet > 0);
-  const keep = hold && Dealer.bury && Actors.pullBet ? bettors.filter(p => !p.folded && !(p.dead > 0)) : [];      // 앤티가 섞인 더미(빅 블라인드)는 여느 때처럼 통째로 걷는다
+  const lone = !Net.on && H.live().length === 1 && Actors.pullBet ? H.live()[0] : null;      // 다 접어서 이긴 사람: 낸 칩은 제 앞에 둔다
+  const keep = hold && Dealer.bury && Actors.pullBet ? bettors.filter(p => !p.folded && !(p.dead > 0)) : lone && lone.bet > 0 && !(lone.dead > 0) ? [lone] : [];
+  if (lone && !keep.length && lone.owed > 0 && !(lone.held > 0)) { Chips.setStack(lone.betGroup, 0); lone.owed = 0; refreshChips(lone); }      // 앤티가 섞인 더미(빅 블라인드)는 여느 때처럼 통째로 걷는다
   for (const p of keep) p.held = (p.held || 0) + p.bet;
   const rest = bettors.filter(p => !keep.includes(p)), heldSum = G.players.reduce((a, p) => a + (p.held || 0), 0);
-  const owe = G.players.reduce((a, p) => a + (p.back || 0), 0); for (const p of G.players) if (p.back > 0) { p.owed = p.back; p.back = p.late = 0; if (!rest.includes(p)) rest.push(p); }
-  if (rest.length) await Dealer.collectBets(rest, H.pot() - heldSum + owe);
+  if (rest.length) await Dealer.collectBets(rest, H.pot() - heldSum);
   H.endRound();
   for (const p of G.players) { if (!p.folded && !p.allIn) { p.lastAction = ''; p.actKind = ''; } p.dead = p.late = 0; if (!(p.held > 0)) Chips.setStack(p.betGroup, 0); }
   pre = null;                  // 새 카드가 깔리면 미리 선택은 푼다(카드를 보고 다시 고르게 — 새 카드 뒤에 저절로 폴드되는 일이 없도록)
@@ -1952,7 +1953,6 @@ async function showdown() {
   Dealer.announce('win', { res, winners: names, title }); P3D.emit('win', { H, res, winners: names });
   const pay = new Map();
   for (const w of res.wins.concat(res.refunds)) pay.set(w.seat, (pay.get(w.seat) || 0) + w.amount);
-  for (const p of G.players) if (p.owed > 0) pay.set(p.seat, (pay.get(p.seat) || 0) + p.owed);      // 다 접어서 이긴 사람이 더 냈던 칩도 딜러가 함께 준다
   if (unused.length) { await sleep(250); await Dealer.pullUnused(G.boardCards, unused); await sleep(700); home(); }      // 당겨 뺀 보드를 보여 준 뒤에 시점을 돌린다
   else if (brag) { G.revealed = true; await tableHand(names[0], brag); await sleep(200); }      // 칩은 여느 쇼다운처럼 깐 패를 비켜서 온다
   else await sleep(400);
@@ -2012,6 +2012,12 @@ async function payHeld(pay, beaten) {
   const inn = [], out = [], home = []; let C = 0;
   for (const p of G.players) { const h = p.held || 0, w = pay.get(p.seat) || 0; if (w > h) inn.push({ seat: p.seat, amount: w - h }); else if (h > w) out.push({ p, amount: h - w }); if (h > 0 && w > 0) home.push({ p, n: Math.min(h, w) }); C += w - h; }
   try {
+    if (G.hand.live().length < 2) {      // 다 접어서 이긴 판: 딜러가 모은 칩을 먼저 밀어 주고, 그다음에 제 앞의 칩과 함께 가져온다
+      if (C > 0 && inn.length) await Dealer.award(inn, G.players, beaten);
+      await Promise.all(home.map(o => within(Actors.pullBet(o.p), o.p)));
+      for (const p of G.players) { p.held = p.owed = 0; Chips.setStack(p.betGroup, 0); }
+      return;
+    }
     /* 제 몫이 남은 사람(이겼거나, 더 많이 걸어 돌려받는 사람)은 그만큼을 제 앞으로 가져오고, 그사이 딜러는 진 칩만 가운데로 모은다 */
     const back = Promise.all(home.map(o => within(o.n >= o.p.held ? Actors.pullBet(o.p) : Actors.takeBack(o.p, o.n), o.p).then(() => { o.p.held -= o.n; })));
     if (out.some(o => home.some(q => q.p === o.p))) await back;      // 돌려받을 몫부터 덜어 낸 다음에 걷는다

@@ -935,7 +935,7 @@ function carryBack(st, b, g, B, free) {
     const a = far; return animate(Math.max(1, 0.6 * (END() - a)), e => to(a + (END() - a) * e)).then(landAll);
   }).then(done, done));
 }
-const betOf = p => p.bet + (p.held || 0) + (p.dead || 0) - (p.late || 0), stackOf = p => p.chips + (p.late || 0) - (p.owed || 0);      // late = 앤티를 먼저 내는 동안 아직 스택에 있는 빅 블라인드      // 베팅 더미에 놓인 칩: 베팅 + 빅 블라인드 앤티
+const betOf = p => p.bet + (p.held || 0) + (p.dead || 0) - (p.late || 0) + (p.owed || 0), stackOf = p => p.chips + (p.late || 0) - (p.owed || 0);      // late = 앤티를 먼저 내는 동안 아직 스택에 있는 빅 블라인드      // 베팅 더미에 놓인 칩: 베팅 + 빅 블라인드 앤티
 const pushG = u => u * u * (6 - 8 * u + 3 * u * u), pushV = u => 12 * u * (1 - u) * (1 - u);      // Chips 의 밀기 곡선(위치·속도)
 function actChips(st, r) {
   const p = st.p, m = st.man, g = p.stackGroup, b = p.betGroup, amount = r.amount || 0, q = quiet() || !allowed(st) || amount < 5;
