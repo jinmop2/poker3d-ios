@@ -349,7 +349,7 @@ function updateHUD() {
     const bl = p.actKind === 'blind' && !p.won;                       // 블라인드는 딜러 표시처럼 이름 옆에 작게
     dirty = setText(nm.children[5], bl ? p.lastAction[0] === '스' ? 'SB' : 'BB' : '') || dirty;
     const tc = G.turn === p.seat && H && !handOver && !p.isHuman ? H.legal(p.seat).toCall : 0;      // 차례인 사람: 콜하려면 얼마인가
-    dirty = setText(act, p.won ? '' : fm ? 'FOLD' : tc > 0 ? fmt(tc) + ' to call' : bl ? '' : p.lastAction) || dirty;
+    dirty = setText(act, p.won ? '' : fm ? 'FOLD' : tc > 0 ? fmt(tc) + ' to call' : bl ? '' : p.actKind === 'allin' ? 'ALL-IN' + (p.total > 0 ? ' ' + fmt(p.total) : '') : p.lastAction) || dirty;
     const ak = 'act ' + (tc > 0 ? 'tocall' : p.actKind || '');
     if (act.className !== ak) { act.className = ak; dirty = true; }
     let shown = p.lane ? '' : p.shown;                         // 보드 옆의 패는 카드가 바로 곁에 있다: 족보만
@@ -1570,7 +1570,7 @@ function actionLabel(r) {
 const FOLDMS = 1200;
 function popAction(p, r) {
   if (r.type === 'fold') { p.foldAt = performance.now(); setTimeout(updateHUD, FOLDMS + 40); return; }
-  if (!p.tag || p.isHuman && !p.lane) return;
+  if (!p.tag || p.isHuman && !p.lane || r.allIn && r.type !== 'check') return;      // 올인은 따로 띄우지 않는다: 이름 밑 줄에 ALL-IN
   const old = p.tag.querySelector('.pop'); if (old) old.remove();
   const el = document.createElement('div'), all = r.allIn && r.type !== 'check';
   el.className = 'pop ' + (all ? 'allin' : r.type);
