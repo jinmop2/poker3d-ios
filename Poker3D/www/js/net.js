@@ -487,6 +487,12 @@ const Net = window.Net = {
   },
   mates: () => Net.on && !S.ended ? mates().map(p => ({ id: p.s.pk.slice(0, 60), name: nick(p), old: !Array.isArray(p.s.tk) })) : [],      // old: 채팅을 모르는 옛 버전으로 들어온 사람
   leave(why) { if (S) { if (want) { const s = S; S = null; want = null; store.set(RM, ''); s.chan.leave(); if (lobby) lobby.set({ host: null }); draw(); } else finish(why || 'left'); } },
+  /* 톡에서 친구를 부른다: 온라인 방에 있으면 그 방, 없으면 방 설정을 거쳐 새로 연다. 방 코드가 정해지면 f(코드) */
+  inviteTo(c, f) {
+    const F = fr(); if (!F) return false; if (S && !S.ended && F.rc) { F.invite(c); f(F.rc); return true; } if (S && !S.ended || Net.busy) return false;
+    panel(true); setup(async () => { if (await online(Cloud.newCode())) { await start('host', rid()); draw(); if (F.rc) { F.invite(c); f(F.rc); } } }); return true;
+  },
+  accept(code) { if (!/^\d{6,8}$/.test(code) || Net.busy) return '잠시 뒤에 다시'; if (S && !S.ended) return '지금 방에서 나간 뒤에 가능'; panel(true); joinCode(code); return ''; },
   join(code) { if (/^\d{6,8}$/.test(code) && !S && !Net.busy) { if (el.name && el.name.value) store.set(NM, clean(el.name.value)); joinCode(code); } },
   panel, connect, back, _dbg: { get S() { return S; }, get lobby() { return lobby; } },
 };

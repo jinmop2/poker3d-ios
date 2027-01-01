@@ -111,7 +111,7 @@ return {
   get on() { return !!C(); }, get code() { return C() ? code() : ''; }, get rev() { return rev; }, show, parse,
   get list() { return list.map(f => Object.assign({ on: false, rc: '', sent: !!sent[f.c + 'inv'] }, stat[f.c], f)); },
   get invites() { return invites.filter(i => i.rc !== room); }, get asks() { return asks.slice(); }, get recent() { return recent.slice(); },
-  add, remove, invite, met, watch, change(f) { fns.push(f); },
+  add, remove, invite, met, watch, change(f) { fns.push(f); }, get rc() { return room; },
   room(c) { c = typeof c === 'string' ? c : ''; if (c === room) return; room = c; if (ch) ch.set(me()); if (shown && shown === room) banner(null); read.key = ''; read(); },
   rename() { if (ch) ch.set(me()); },
   state() { return mine || list.length ? { c: mine, l: list } : undefined; },

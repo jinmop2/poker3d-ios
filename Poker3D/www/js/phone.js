@@ -396,8 +396,10 @@ function fly(up, done) {
   const L = [b.animate(fr, o), dom.dim.animate(up ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }], o), dom.off.animate(dark, o)];
   const end = landing = () => { if (landing !== end) return; landing = null; if (done) done(); for (const a of L) a.cancel(); }; L[0].onfinish = end; setTimeout(end, 900);
 }
+let lastApp = '';                                          // 내려놓을 때 보던 앱: 다시 들면 그 화면부터(진짜 폰처럼)
 function open(id, arg) {
-  const a = id && apps.find(x => x.id === id);
+  let a = id && apps.find(x => x.id === id);
+  if (!box && !id && lastApp) { const l = apps.find(x => x.id === lastApp); if (l && !(typeof l.hidden === 'function' ? l.hidden() : l.hidden) && !(l.locked && guard(l.locked))) a = l; }
   if (!box) {
     if (landing) landing(); if (!dom) make(); for (const n of ['settings', 'coach']) App.close(n, true);
     focus0 = document.activeElement; hideBand(); box = dom.p; box.hidden = false; openAt = performance.now(); document.body.classList.add('phone'); dom.home.classList.remove('off'); grid(); beat(); ticker = setInterval(beat, 1000); showTurn(); box.focus({ preventScroll: true });
@@ -408,7 +410,7 @@ function open(id, arg) {
 function close(now) {
   if (!box) { if (now === true && landing) landing(); return; }
   const p = box, a = cur, g = page; if (landing) landing(); if (leaving) leaving(); clearInterval(ticker); clearTimeout(late); hidePop(); box = null; document.body.classList.remove('phone');
-  cur = page = null; if (a && a.close) guard(a.close);
+  cur = page = null; lastApp = a ? a.id : ''; if (a && a.close) guard(a.close);
   const end = () => { if (a && a.gone) guard(a.gone); if (g) g.remove(); p.hidden = true; };
   if (now === true) end(); else fly(false, end);
   const f = focus0; focus0 = null; if (p.contains(document.activeElement)) document.activeElement.blur(); if (f && f !== document.body && f.isConnected && f.focus && document.body.classList.contains('keys')) f.focus({ preventScroll: true });

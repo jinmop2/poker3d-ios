@@ -937,9 +937,9 @@ const refresh = () => { const n = unread(); if (n !== last) { last = n; try { Ph
 /* 지금 그 방을 보고 있나 */
 const seeing = id => !!U && U.id === id && !document.hidden, listed = () => !!U && (!U.id || U.wide) && !document.hidden;
 /* 말 하나를 방에 놓는다 */
-function put(id, w, x, t) {
+function put(id, w, x, t, inv) {
   const r = room(id); if (!r) return;
-  const m = { t: t || now(), w, x }; if (!w) m.r = 0;
+  const m = { t: t || now(), w, x }; if (!w) m.r = 0; if (inv) m.inv = inv;      // inv = 초대받은 방 코드(수락 단추가 붙는다)
   r.m.push(m); if (r.m.length > KEEP) r.m.splice(0, r.m.length - KEEP); r.at = m.t;
   if (w && w !== '*' && !seeing(id)) r.un = Math.min(99, r.un + 1);
   if (U) U.add(id, m, r.m[r.m.length - 2]); refresh(); if (id !== 'net') save();
@@ -1072,16 +1072,20 @@ let sureBlock = '';
 function frSend(id, x, chip) {
   const c = id.slice(2), f = frOf(id), tip = t => { if (U) U.tip(t); };
   if (chip && chip.act) {
-    if (chip.act === 'room') { const on = window.Net && Net.on && Net.code; if (on && f && !f.rc) { Friends.invite(c); tip('초대 보냄'); } else { try { Phone.close(); } catch (e) {} Net.panel(true); } return false; }
-    if (sureBlock !== chip.act + c) { sureBlock = chip.act + c; tip(chip.act === 'rep' ? '한 번 더 누르면 신고하고 차단' : '한 번 더 누르면 차단'); setTimeout(() => { if (sureBlock === chip.act + c) sureBlock = ''; }, 5000); return false; }
-    sureBlock = ''; if (chip.act === 'rep') Chat.report(c, room(id).m.filter(m => m.w && m.w !== '*').slice(-5).map(m => m.x).join(' / '));
+    if (chip.act === 'join') { const why = f && f.rc ? Net.accept(f.rc) : '방이 닫힘'; if (why) tip(why); else try { Phone.close(); } catch (e) {} return false; }
+    if (chip.act === 'room') {                                // 초대: 방이 정해지면 상대의 톡에 초대가 간다. 상대가 수락하면 내 방으로 들어온다
+      const was = window.Net && Net.on; if (!f) { tip('친구 목록에 없는 사람'); return false; }
+      if (!Net.inviteTo(c, rc => { put(id, '*', '초대를 보냈어요'); Chat.invite(c, rc); if (U) U.sync(id); })) tip('지금은 초대할 수 없음'); else if (!was) try { Phone.close(); } catch (e) {}
+      return false;
+    }
+    if (chip.act === 'rep') Chat.report(c, room(id).m.filter(m => m.w && m.w !== '*').slice(-5).map(m => m.x).join(' / '));
     Chat.block(c); delete D.rooms[id]; save(); if (U) { U.go(''); U.tip(chip.act === 'rep' ? '신고 접수 · 차단함' : '차단함'); } refresh(); return false;
   }
   if (!window.Chat || !f) { tip('친구 목록에 없는 사람'); return false; }
   put(id, '', x); Chat.send(c, x).then(ok => { if (!ok) { put(id, '*', '보내지 못함'); if (U) U.sync(id); } }); if (U) U.sync(id); return true;
 }
 function frGot(m) {
-  const id = 'f:' + m.f, r = room(id); r.n = m.n; const name = frName(id); put(id, name, m.x); if (U) U.sync(id);
+  const id = 'f:' + m.f, r = room(id); r.n = m.n; const name = frName(id); put(id, name, m.x, 0, m.inv); if (U) U.sync(id);
   if (seeing(id) || D.mute || listed()) return;
   try { Phone.notify({ app: 'talk', title: name, text: m.x.slice(0, 60), arg: { room: id, n: ++serial } }); } catch (e) {}
 }
@@ -1093,7 +1097,7 @@ function fits(id, c) {
   return c === '1' ? k === 0 : c === '2' ? k > 0 && k < 7 : c === '3' ? Game.played > 5 : c === '4' ? !T : c === '5' ? T : c === '6' ? !T && net > 5 * Game.BB : c === '7' ? !T && net < 0 : true;
 }
 function chips(id) {
-  if (isFr(id)) { const f = frOf(id), on = window.Net && Net.on && Net.code; return [{ l: f && f.rc && !on ? '방에 참가' : on ? '이 방으로 초대' : '방 만들기', act: 'room' }, { l: '차단', act: 'block' }, { l: '신고', act: 'rep' }]; }
+  if (isFr(id)) { const f = frOf(id), on = window.Net && Net.on && Net.code; return f && f.rc && !on ? [{ l: '친구 방에 참가', act: 'join' }] : [{ l: '초대하기', act: 'room' }]; }
   const r = room(id); if (!r || pend(id).length) return [];
   if (r.c && r.c.l.length && now() - r.c.t < 3 * HOUR) return r.c.l;
   if (r.p && !r.p.every(l => fits(id, l.slice(-1)))) r.p = null;      // 그새 '방금' 이 지난 판이 되었다
@@ -1252,6 +1256,8 @@ Phone.css(`#phone .tk{flex:1;min-width:0;min-height:0;position:relative;display:
 #phone .tk .tk-now button{flex:0 0 66px;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12.5px;line-height:1.25;white-space:nowrap}
 .tk-now small{font-size:11px;color:var(--ph-sub);margin-top:-3px}
 #phone .tk .tk-head button.tk-add{width:auto;padding:0 12px;color:var(--ph-accent);font-size:13.5px}.tk-now small.on{color:#57c27a}
+.tk-bar{flex:none;display:flex;justify-content:flex-end;gap:6px;padding:4px 10px;border-bottom:1px solid var(--ph-line)}#phone .tk .tk-bar button{min-height:36px;padding:0 12px;border-radius:10px;font-size:13px;color:var(--ph-sub)}#phone .tk .tk-bar button.hot{color:#e58a7a;border:1px solid #5a2f28}
+#phone .tk .tk-ok{display:block;margin-top:6px;min-height:40px;padding:0 18px;border-radius:12px;background:#1f6b48;color:#f8f3e6;font-size:14.5px;font-weight:600}#phone .tk .tk-ok:disabled{background:#2b231e;color:#7d7365}
 .tk-f{flex:none;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;color:#f8f2e6;font:600 18px/1 var(--body)}
 .tk-f.g{grid-template-columns:22px 22px;grid-template-rows:22px 22px;gap:2px}
 .tk-f.g i{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font:600 10.5px/1 var(--body)}
@@ -1370,7 +1376,9 @@ function mount(el, first) {
     const out = []; if (!prev || dayOf(prev.t) !== dayOf(m.t)) out.push(h('div', 'tk-d', dayText(m.t)));
     if (m.w === '*') { out.push(h('div', 'tk-s', m.x)); return out; }
     const same = joined(prev, m), e = h('div', 'tk-m' + (m.w ? '' : ' me') + (same ? ' same' : '') + (fresh ? ' in' : '')), c = h('div'), t = h('time'); t.append(h('span', '', clock(m.t)));
-    if (m.w && !same) { e.append(face(m.w)); c.append(h('small', '', m.w)); } { const p = h('p'); p.append(h('span', '', m.x)); c.append(p); } if (m.w) e.append(c, t); else e.append(t, c); e._m = m; out.push(e); return out;
+    if (m.w && !same) { e.append(face(m.w)); c.append(h('small', '', m.w)); } { const p = h('p'); p.append(h('span', '', m.x)); c.append(p); }
+    if (m.inv && m.w) { const b = h('button', 'tk-ok', '수락하기'), old = now() - m.t > 15 * 60e3; b.disabled = old; if (old) b.textContent = '지난 초대'; b.onclick = () => { const why = Net.accept(m.inv); if (why) u.tip(why); else try { Phone.close(); } catch (e) {} }; c.append(b); }
+    if (m.w) e.append(c, t); else e.append(t, c); e._m = m; out.push(e); return out;
   }
   /* 여러 줄 말풍선의 오른쪽이 비지 않게. offsetWidth 만 읽으니 폰이 기울거나 커지는 중에도 맞다 */
   function snug(l) {
@@ -1403,7 +1411,12 @@ function mount(el, first) {
     input.oninput = () => { if (sent && performance.now() - sentAt < 150 && sent.endsWith(input.value)) input.value = ''; sent = ''; draft[id] = input.value; ready(); };      // 한글은 보낸 뒤에 마지막 글자가 다시 들어오는 자판이 있다
     input.onfocus = () => { for (const t of [0, 80, 300, 700]) setTimeout(() => { if (U === u) fit(); }, t); }; input.onblur = () => setTimeout(() => { if (U === u) fit(); }, 60);
     f.onsubmit = e => { e.preventDefault(); const x = input.value; if (x.trim() && send(id, x)) { sent = x; sentAt = performance.now(); input.value = draft[id] = ''; ready(); } };
-    f.append(input, go); mid.append(box, more); if (u.wide) p.append(h('div', 'tk-top', titleOf(id))); p.append(mid, quick, f); root.append(p); ready(); fillRoom();
+    f.append(input, go); mid.append(box, more); if (u.wide) p.append(h('div', 'tk-top', titleOf(id)));
+    if (isFr(id)) {                                            // 친구 방 위쪽: 차단·신고 단추 하나. 누르면 둘로 펼쳐진다
+      const bar = h('div', 'tk-bar'), draw = open => { bar.textContent = ''; const B = (t, fn, hot) => { const b = h('button', hot ? 'hot' : '', t); b.onclick = fn; bar.append(b); };
+        if (!open) return B('차단 · 신고', () => draw(true)); B('차단', () => send(id, '-', { act: 'block' }), true); B('신고하고 차단', () => send(id, '-', { act: 'rep' }), true); B('취소', () => draw(false)); };
+      draw(false); p.append(bar);
+    } p.append(mid, quick, f); root.append(p); ready(); fillRoom();
   }
   function layout() {
     root.textContent = ''; list = box = quick = input = dots = null; root.classList.toggle('wide', u.wide);
@@ -1448,7 +1461,7 @@ let keepId = '', keepAt = 0, lastArg = null, seats = ''; const used = new Set();
 Phone.add({
   id: 'talk', name: '톡', tint: '#2a7a58', order: 40, icon: ICON,
   open(el, arg) {
-    if (!D.fed) furnish(); let id = U ? U.id : now() - keepAt < 180e3 ? keepId : '';      // 잠깐 내려놓았다 들면 보던 방 그대로
+    if (!D.fed) furnish(); let id = U ? U.id : now() - keepAt < 3600e3 ? keepId : '';      // 잠깐 내려놓았다 들면 보던 방 그대로
     const a = typeof arg === 'string' ? arg === lastArg && U ? null : { room: arg } : arg; lastArg = arg;
     if (a && a.room && !(a.n && used.has(a.n))) { if (a.n) used.add(a.n); id = a.room; }
     if (U) U.off(); mount(el, id === 'net' ? N ? id : '' : NAME[id] || isSeat(id) || isFr(id) ? id : '');

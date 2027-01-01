@@ -161,6 +161,16 @@ async function post(code, chan, o) {
   const u = dbUrl('r/' + code + '/' + chan + '/' + noteId, t), r = o ? await req('PUT', u, { s: JSON.stringify(o), at: NOW }) : await req('DELETE', u);
   return r.ok;
 }
+/* 한 길을 줄기(EventSource)로 듣는다: 무엇이든 바뀌면 f(). → 끄는 함수. 줄기가 안 되는 곳에서는 아무것도 하지 않는다(부르는 쪽이 가끔 읽는다) */
+function listen(path, f) {
+  let es = null, T = 0, closed = false, fails = 0;
+  const open = async () => {
+    clearTimeout(T); if (closed || !window.EventSource) return; const t = await token(); if (closed) return; if (!t) { T = setTimeout(open, 8000); return; }
+    const again = () => { if (es) { es.close(); es = null; } if (!closed) T = setTimeout(open, Math.min(30000, 1500 * ++fails)); };
+    try { es = new EventSource(dbUrl(path, t)); const got = e => { fails = 0; try { const d = JSON.parse(e.data); if (d && d.data != null) f(); } catch (x) {} }; es.addEventListener('put', got); es.addEventListener('patch', got); es.addEventListener('auth_revoked', again); es.addEventListener('cancel', again); es.onerror = again; } catch (e) { again(); }
+  };
+  open(); return () => { closed = true; clearTimeout(T); if (es) es.close(); es = null; };
+}
 async function peek(code, chan) {
   if (!CF || !/^[a-z0-9]{6,12}$/.test(code) || !/^[a-z]{1,12}$/.test(chan) || !await guest()) return null;
   const t = await token(), r = t ? await req('GET', dbUrl('r/' + code + '/' + chan, t)) : null; if (!r || !r.ok) return null;
@@ -262,7 +272,7 @@ async function hub(code) {
 window.Cloud = {
   on: !!CF, can: kind => !!CF && !!native('auth') && (kind !== 'google' || !!CF.clientId),
   get user() { return A ? { uid: A.uid, kind: A.kind } : null; }, get saved() { return saved; },
-  guest, signIn, signOut, remove, push, pull, hub, worth, post, peek, share, db, NOW,
+  guest, signIn, signOut, remove, push, pull, hub, worth, post, peek, share, db, listen, NOW,
   watch(f) { fns.push(f); },
   newCode() { const a = new Uint32Array(1); crypto.getRandomValues(a); return String(10000000 + a[0] % 90000000); },      // 8자리: 아무 번호나 넣어 남의 방을 찾기 어렵게
 };
