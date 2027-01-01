@@ -2049,7 +2049,7 @@ function openBox(o, own) {
 /* 탈락·우승: 결과를 읽을 틈을 준 뒤 장면 위로 조용히 올라오는 카드. 반환 'rebuy' | 'new' | 'cash'. bare = 이 테이블에서 잃은 것이 아니라 다른 데서 빈손으로 와 앉았다 */
 /* 지갑이 비었고 오늘 채우기도 썼다: 내일까지 캐시·토너먼트는 쉰다(친구 테이블은 지갑과 상관없이 칠 수 있다). 돈이 생기거나 다른 데로 가기로 하면 풀린다 */
 async function lockedOut() {
-  const v = await openBox({ title: '오늘은 여기까지', text: '지갑 ' + fmt(Wallet.cash) + ' · 내일 ' + fmt(Wallet.FILL) + '칩이 채워져요', main: ['친구랑 하기', 'party'], alt: ['확인', 'ok'] }, f => { dlgDone = f; });
+  const v = await openBox({ title: '오늘은 여기까지', text: '지갑 ' + fmt(Wallet.cash) + ' · 오늘 채우기 끝 · 내일 다시', main: ['친구랑 하기', 'party'], alt: ['확인', 'ok'] }, f => { dlgDone = f; });
   if (v === 'party' && window.Net && Net.panel) Net.panel(true);
   const rich = () => Wallet.canFill || Wallet.options(buyAt(seatFor(stake))).length > 0;
   while (!(rich() || Net.want || Net.on || restartAsked || isTourney() !== T.on || window.Lounge && Lounge.wanted || G.auto)) await sleep(400);
