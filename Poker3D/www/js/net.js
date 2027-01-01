@@ -145,6 +145,7 @@ function fit(base, list) { const o = []; let n = bytes(base) + 40; for (const m 
 function publish() {
   if (!S || !S.chan) return;
   const base = { v: 1, nm: myName(), pk: b64(myKeys().publicKey), z: document.hidden ? 1 : 0 };      // z: 화면을 꺼 두었다(판이 멈춰 있다)
+  if (S.role === 'host' && S.mode && S.mode !== 'std') base.gm = S.mode;      // gm: 방의 모드
   if (S.hurry) base.f = S.hurry;                                 // f: '빨리 넘기기'를 누른 판
   if (net && fr()) base.fc = Friends.code;                       // fc: 내 친구 코드(온라인 방에서만)
   if (S.role === 'host') {
@@ -278,7 +279,7 @@ setInterval(() => {
   wake();
 }, 1000);
 function finish(why) { if (!S || S.ended) return; S.ended = why; store.set(RM, ''); P3D.emit('party', { on: false }); const s = S; wake(); try { if (s.role === 'host') { s.chan.set({ r: 'x', o: [] }); if (lobby) lobby.set({ host: null }); } setTimeout(() => s.chan.leave(), 300); } catch (e) {} const g = G(); g.toast(why !== 'left' ? why : s.role === 'host' ? '방 닫힘' : '방에서 나옴'); g._net.hurry(); if (g.pending) g.pending({ type: 'fold' }); else if (g.waitNext) g.waitNext(); draw(); }
-function advertise() { if (S && S.role === 'host' && lobby) lobby.set({ host: { ep: S.ep, nm: myName(), n: P3D.seats.length, c: 1 + guests().length } }); }
+function advertise() { if (S && S.role === 'host' && lobby) lobby.set({ host: { ep: S.ep, nm: myName(), n: P3D.seats.length, c: 1 + guests().length, m: S.mode } }); }
 
 /* ───────────── 판 진행(game.js 가 부른다) ───────────── */
 const actOf = a => ({ type: ['fold', 'check', 'call', 'raise'].includes(a && a.type) ? a.type : 'check', to: int(a && a.to, 0, 1e9) ? a.to : 0 });
@@ -289,6 +290,7 @@ const giveCards = (p, h) => {
 };
 const Net = window.Net = {
   way: '', seatOf, BUY,
+  get mode() { if (!S) return ''; if (S.role === 'host') return S.mode || 'std'; const h = hostPeer(), m = h && h.s && h.s.gm; return MODES[m] ? String(m) : 'std'; },
   get on() { return !!S && !want; }, get host() { return !!S && !want && S.role === 'host'; }, get guest() { return !!S && !want && S.role === 'guest'; }, get role() { return S ? S.role : ''; }, get want() { return want; }, get ended() { return S ? S.ended : ''; }, get solo() { return solo; }, get paused() { return Net.guest && !!S.z; },
   get rng() { return S ? rng : undefined; },
   /* 판과 판 사이에 친구 테이블로 옮긴다: 혼자 치던 칩·자리·블라인드는 적어 둔다 */
@@ -495,7 +497,7 @@ document.addEventListener('visibilitychange', () => { awake(); if (S && !S.ended
 /* 치던 방을 적어 둔다: 다른 앱에 간 사이 페이지가 지워졌거나 새로고침했으면 참가자는 그 방으로 다시 들어가고, 방장은 칩과 블라인드 그대로 다시 연다 */
 function mark() {
   const o = { ep: S.ep, at: Date.now() }, g = G(); if (net) o.on = net.code;
-  if (S.role === 'host') { const bank = Object.assign({}, S.bank); for (const t of S.table) if (t.kind === 'peer' && t.ok) bank[t.pk] = t.chips; Object.assign(o, { seq: S.seq, me: S.table.find(t => t.kind === 'me').chips, bank, bots: S.bots, cap: S.cap, tb: S.table.map(t => t.kind === 'peer' ? t.pk : t.kind === 'bot' ? t.chips : 0), no: g.handNo, b: Object.assign(g._net.blindNow(), { sb: g.SB, bb: g.BB }) }); }
+  if (S.role === 'host') { const bank = Object.assign({}, S.bank); for (const t of S.table) if (t.kind === 'peer' && t.ok) bank[t.pk] = t.chips; Object.assign(o, { seq: S.seq, me: S.table.find(t => t.kind === 'me').chips, bank, bots: S.bots, cap: S.cap, mode: S.mode, tb: S.table.map(t => t.kind === 'peer' ? t.pk : t.kind === 'bot' ? t.chips : 0), no: g.handNo, b: Object.assign(g._net.blindNow(), { sb: g.SB, bb: g.BB }) }); }
   store.set(RM, JSON.stringify(o));
 }
 async function back() {
@@ -514,7 +516,7 @@ async function start(role, ep, old) {
   if (g.tourney.on || g.ticket) { note = '토너먼트 끝난 뒤에 가능'; draw(); return; }
   Net.busy = true; note = '연결하는 중'; draw();
   let chan; try { chan = await open('g' + ep); } catch (e) { note = '연결 안 됨 · 잠시 뒤 다시'; Net.busy = false; draw(); return; }
-  S = { role, ep, chan, old, seq: old ? old.seq + 1000 : 0, out: [], seen: {}, track: {}, box: {}, ask: {}, inbox: [], last: -1, gap: true, waits: new Set(), ended: '', table: null, bank: old ? old.bank : {}, bots: old ? !!old.bots : SET.bots, cap: old && int(old.cap, 2, 9) ? old.cap : SET.cap, bs: old ? '' : SET.blinds, hostAt: Date.now(), nLive: -1, tk: [], tkNo: 0, tkAt: 0, tkT: 0, nick: {}, heard: new Set(), pace: {}, crowd: '' };
+  S = { role, ep, chan, old, seq: old ? old.seq + 1000 : 0, out: [], seen: {}, track: {}, box: {}, ask: {}, inbox: [], last: -1, gap: true, waits: new Set(), ended: '', table: null, bank: old ? old.bank : {}, bots: old ? !!old.bots : SET.bots, cap: old && int(old.cap, 2, 9) ? old.cap : SET.cap, mode: old ? (MODES[old.mode] ? old.mode : 'std') : SET.mode, bs: old ? '' : SET.blinds, hostAt: Date.now(), nLive: -1, tk: [], tkNo: 0, tkAt: 0, tkT: 0, nick: {}, heard: new Set(), pace: {}, crowd: '' };
   want = role; Net.busy = false; note = ''; if (role === 'guest') mark(); publish(); chan.on(receive);
   if (g.opts.mode === 'tourney') g.choose('cash');
   /* 지금 하던 것을 마무리하고 옮긴다: 다른 게임이면 일어나고, 판 도중이면 폴드하고, 쉬는 중이면 바로 */
@@ -543,19 +545,21 @@ function panel(on) { if (!box) build(); box.hidden = on === false; if (fr()) Fri
 /* 카드를 쥐고 있으면 한 번 더 눌러야 폴드하고 옮긴다(다른 게임으로 갈 때와 같다). id = 어느 단추인가 */
 let sure = '', sureT = 0;
 /* 방 설정: 테이블(5·9인), 인원(사람과 봇을 합친 수), 블라인드 속도, 빈자리 봇. 방을 열 때 한 화면에서 고르고, 다음에도 그대로 */
+const MODES = { std: '기본', wtb: '윈 더 버튼', 72: '7-2 게임' }, MODE_NOTE = { wtb: '이긴 사람이 다음 버튼', 72: '7-2 로 이기면 모두에게서 2BB' };
 const SET = (() => { let o = null; try { o = JSON.parse(store.get('p3d.roomset') || 'null'); } catch (e) {} o = o && typeof o === 'object' ? o : {};
-  const seats = o.seats === 9 ? 9 : 5; return { seats, cap: int(o.cap, 2, seats) ? o.cap : seats, blinds: ['fixed', 'deep', 'regular', 'turbo'].includes(o.blinds) ? o.blinds : 'fixed', bots: o.bots !== false }; })();
+  const seats = o.seats === 9 ? 9 : 5; return { seats, cap: int(o.cap, 2, seats) ? o.cap : seats, blinds: ['fixed', 'deep', 'regular', 'turbo'].includes(o.blinds) ? o.blinds : 'fixed', bots: o.bots !== false, mode: MODES[o.mode] ? o.mode : 'std' }; })();
 const BL = { fixed: '고정', deep: '천천히', regular: '보통', turbo: '빠르게' };
-const setLine = o => o.cap + '명 · ' + o.seats + '인 테이블 · 10/20 ' + BL[o.blinds] + (o.bots ? ' · 봇 채움' : '');
+const setLine = o => (o.mode !== 'std' ? MODES[o.mode] + ' · ' : '') + o.cap + '명 · ' + o.seats + '인 테이블 · 10/20 ' + BL[o.blinds] + (o.bots ? ' · 봇 채움' : '');
 function setupRows(go) {
   const seg = (name, list, cur, pick) => { el.main.appendChild(mk('h3', 'sub', name)); const r = mk('div', 'seg'); r.setAttribute('role', 'radiogroup'); r.setAttribute('aria-label', name);
     for (const [v, t] of list) { const b = btn(t, '', () => { pick(v); if (SET.cap > SET.seats) SET.cap = SET.seats; store.set('p3d.roomset', JSON.stringify(SET)); el.key = ''; draw(); }); b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', v === cur); r.appendChild(b); } el.main.appendChild(r); };
+  seg('모드', Object.entries(MODES), SET.mode, v => { SET.mode = v; });
   seg('테이블', [[5, '5인'], [9, '9인']], SET.seats, v => { if (SET.cap === SET.seats) SET.cap = v; SET.seats = v; });
   seg('인원', Array.from({ length: SET.seats - 1 }, (_, i) => [i + 2, String(i + 2)]), SET.cap, v => { SET.cap = v; });
   seg('블라인드 10/20', Object.entries(BL), SET.blinds, v => { SET.blinds = v; });
   seg('빈자리', [[true, '봇으로 채우기'], [false, '비워 두기']], SET.bots, v => { SET.bots = v; });
   const r = mk('div', 'row'); r.append(btn('뒤로', 'btn', () => { el.setup = null; el.key = ''; draw(); }), btn('방 열기', 'btn next', () => { const f = el.setup; el.setup = null; el.key = ''; G().setOpt('seats', SET.seats); f(); })); el.main.appendChild(r);
-  el.msg.textContent = setLine(SET) + ' · 시작 2,000칩';
+  el.msg.textContent = MODE_NOTE[SET.mode] || setLine(SET) + ' · 시작 2,000칩';
 }
 const setup = f => { el.setup = f; el.key = ''; draw(); };
 function move(id, f) {
@@ -587,7 +591,7 @@ function draw() {
       sure = ''; Net.leave(); panel(false);
     }));
     if (net) friendRows(true);
-    el.msg.textContent = sure === 'bye' ? '친구 판도 함께 끝남' : note || (S.role === 'host' ? (S.cap || P3D.seats.length) + '명 · ' : '') + '시작 2,000칩 · 차례 45초 · 내 칩은 그대로';
+    el.msg.textContent = sure === 'bye' ? '친구 판도 함께 끝남' : note || (Net.mode !== 'std' ? MODES[Net.mode] + ' · ' + MODE_NOTE[Net.mode] + ' · ' : '') + (S.role === 'host' ? (S.cap || P3D.seats.length) + '명 · ' : '') + '시작 2,000칩 · 차례 45초 · 내 칩은 그대로';
     return;
   }
   if (!lobby && cloud()) { onlineRows(); friendRows(false); el.msg.textContent = note || '코드를 친구에게 알려 주기'; return; }

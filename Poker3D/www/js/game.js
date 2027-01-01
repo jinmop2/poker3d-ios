@@ -1938,6 +1938,13 @@ async function showdown() {
   else await Dealer.award([...pay].map(([seat, amount]) => ({ seat, amount })), G.players, beaten);
   lookAt(null, true);                                // 칩이 건너가면 시선은 바로 가운데로
   H.settle(res);
+  /* 친구 방 모드. 7-2 게임: 7-2 를 보여 주고 혼자 이기면 패를 받은 모두에게서 2BB 씩 받는다. 윈 더 버튼: 이긴 사람이 다음 판 버튼(방장이 정한다) */
+  const mode = Net.on ? Net.mode : '', solo = res.pots.length && res.pots[0].winners.length === 1 ? G.players[res.pots[0].winners[0]] : null;
+  if (mode === '72' && solo && solo.cards.length === 2 && solo.cards.every(c => c >= 0) && solo.cards.map(c => c % 13).sort().join() === '0,5' && (res.contested ? !solo.mucked : solo.tabled)) {
+    let got = 0; for (const q of G.players) if (q !== solo && q.inHand) { const n = Math.min(2 * BB, q.chips); q.chips -= n; got += n; }
+    solo.chips += got; logLine(who(solo) + ' 7-2 로 이김 · 모두에게서 ' + fmt(2 * BB) + ' · +' + fmt(got), 'win'); toast('7-2! ' + who(solo) + ' +' + fmt(got));
+  }
+  if (mode === 'wtb' && Net.host && solo && solo.chips > 0) { G.dealer = (solo.seat - 1 + G.players.length) % G.players.length; Engine.Hand.forget(G.players); }
   handOver = true; G.runout = false;
   for (const p of G.players) {
     if (p.inHand) Actors.react(p, p.won ? 'win' : p.chips <= 0 ? 'bust' : 'lose', { big: H.startChips[p.seat] - p.chips >= 12 * BB });

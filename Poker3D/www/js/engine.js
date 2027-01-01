@@ -322,6 +322,7 @@ class Hand {
     this.deck = newDeck(this.rng);
   }
   /* 다음 판의 버튼 자리를 판을 만들지 않고 미리 안다(생성자와 같은 규칙): dealer = 직전 판의 버튼 */
+  static forget(players) { MEMO.delete(players); }      // 다음 버튼을 직전 판과 상관없이 dealer 다음 사람으로
   static nextButton(players, dealer) {
     const n = players.length, on = players.map(p => p.chips > 0), count = on.filter(Boolean).length, mem = MEMO.get(players);
     const next = i => { for (let k = 1; k <= n; k++) if (on[(i + k) % n]) return (i + k) % n; return i; };
