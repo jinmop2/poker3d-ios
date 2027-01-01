@@ -316,7 +316,9 @@ function holdEdge(c, h, sw, lift, ms) {              // 지금 자리에서 손�
 }
 /* 기울어진 카드가 제 자세로 툭 떨어진다(오일러 각을 섞으면 옆으로 돌아 보이므로 쿼터니언으로) */
 /* 막 깐 카드는 아주 살짝 삐뚤게 놓인다(2~3°, 2~3 mm, 플랍의 첫 자리 장은 반듯하다). 바로 이어 손끝으로 정렬한다(tidy) */
+let runNow = false;      // 올인 쇼다운으로 보드를 까는 중: 반듯이 놓고, 줄 맞추기·손 펴 보이기는 하지 않는다
 function askew(to, k) {
+  if (runNow) return to;
   const sg = (k & 1 ? -1 : 1) * (Math.random() < 0.8 ? 1 : -1);
   return Object.assign({}, to, { x: to.x + (Math.random() - 0.5) * 0.005, z: to.z + sg * (0.002 + Math.random() * 0.002), ry: sg * (0.036 + Math.random() * 0.02) });
 }
@@ -989,6 +991,7 @@ async function flopFull(cardIds, startIndex, boardCards, cards, D, top) {
 /* 바닥 카드를 집을 때 손목이 놓일 데에 높은 팟 기둥이 있으면(모두 올인) 손을 세워 그 위에 둔다 */
 const overTall = () => { const t = potGroup.visible && potGroup.userData.amount ? Chips.topOf(potGroup, v3).y - TOP : 0; return t > 0.04 ? clamp(0.1 + (t - 0.04) * 14, 0.1, 0.55) : undefined; };
 async function tidy(list) {
+  if (runNow) return;
   const pitch = overTall();
   for (let i = 0; i < list.length; i++) {
     const [c, to] = list[i], x0 = c.position.x, z0 = c.position.z, dx = to.x - x0, dz = to.z - z0, tw = (to.ry - c.rotation.y) * 0.03;
@@ -1089,7 +1092,7 @@ async function streetFull(id, slot, boardCards, cards, D, np, BS) {
   await fig.reach(WH, v1, 100, { grip: 'edge', dir, pitch: PIT, palm: FACE, lift: 0 });
   return async () => {
     await tidy([[c, np]]);
-    if (last) {                                      // '짠' — 손바닥을 펴 보드를 보여 준다
+    if (last && !runNow) {                                      // '짠' — 손바닥을 펴 보드를 보여 준다
       fig.lookAt(spots.board(2));
       await fig.reach(WH, C(-0.13, 0.075, -0.13), 230, { grip: 'open', palm: 2.5, dir: v3.set(0.55 * SG, 0, 0.84), lift: 0.02 });
       await sleep(130);
@@ -1102,7 +1105,7 @@ function armOver(g) {
   g = g || potGroup; fig.avoid(g && g.parent && Chips.footprint(g) > 0 ? heap(g) : null);
 }
 async function boardFull(cardIds, startIndex, boardCards, tk, cards, run) {      // run = 올인 쇼다운: 두드리지 않고 바로 이어서 깐다
-  const n = cardIds.length, D = ms => ms, fresh = run || n === 1 || raked && deckIn === 'hand'; raked = false;
+  runNow = !!run; const n = cardIds.length, D = ms => ms, fresh = run || n === 1 || raked && deckIn === 'hand'; raked = false;
   armOver();
   const D0 = offPot(C(0.2, 0.07, -0.31)), ready = stubUp().then(() => {
     if (n > 1 || run) { stubTo(D0, D(170)); return; }
