@@ -1933,6 +1933,8 @@ async function showdown() {
   let beaten = res.contested ? H.live().filter(p => !p.won && !p.mucked) : null;
   let bury = null;
   if (lanes && beaten && beaten.length) { const dead = beaten; bury = Dealer.bury(dead).then(() => { for (const p of dead) p.killed = true; updateHUD(); }); beaten = []; }      // 올인 쇼다운: 딜러가 진 패를 엎는다(이긴 패만 남는다)
+  /* 올인 쇼다운: 가운데에 깔린 패를 딜러가 먼저 다 걷고(진 패는 엎은 뒤에) 칩을 준다 — 칩이 카드를 돌아가지 않게 */
+  if (lanes) { await bury; bury = null; await sleep(350); await Promise.all(H.live().filter(p => P3D.laneOf(p.seat) && !p.mucked).map(p => Dealer.muck(p))); beaten = []; }
   if (G.players.some(p => p.held > 0)) { await bury; await payHeld(pay, beaten); }      // 딜러가 진 패를 엎은 손으로 칩을 걷는다(같은 손이라 차례로)
   else if (bury) { await bury; await Dealer.award([...pay].map(([seat, amount]) => ({ seat, amount })), G.players, beaten); }
   else await Dealer.award([...pay].map(([seat, amount]) => ({ seat, amount })), G.players, beaten);
@@ -1940,7 +1942,7 @@ async function showdown() {
   H.settle(res);
   /* 친구 방 모드. 7-2 게임: 7-2 를 보여 주고 혼자 이기면 패를 받은 모두에게서 2BB 씩 받는다. 윈 더 버튼: 이긴 사람이 다음 판 버튼(방장이 정한다) */
   const mode = Net.on ? Net.mode : '', solo = res.pots.length && res.pots[0].winners.length === 1 ? G.players[res.pots[0].winners[0]] : null;
-  if (mode === '72' && solo && solo.cards.length === 2 && solo.cards.every(c => c >= 0) && solo.cards.map(c => c % 13).sort().join() === '0,5' && (res.contested ? !solo.mucked : solo.tabled)) {
+  if (mode === 's72' && solo && solo.cards.length === 2 && solo.cards.every(c => c >= 0) && solo.cards.map(c => c % 13).sort().join() === '0,5' && (res.contested ? !solo.mucked : solo.tabled)) {
     let got = 0; for (const q of G.players) if (q !== solo && q.inHand) { const n = Math.min(2 * BB, q.chips); q.chips -= n; got += n; }
     solo.chips += got; logLine(who(solo) + ' 7-2 로 이김 · 모두에게서 ' + fmt(2 * BB) + ' · +' + fmt(got), 'win'); toast('7-2! ' + who(solo) + ' +' + fmt(got));
   }
@@ -2414,6 +2416,7 @@ function restoreState(g) {
     if (total !== chipsIn || over && !t.ended) return;      // 맞지 않는 저장분은 버리고 새 토너먼트로
     T.tier = TIERS[t.tier] ? t.tier | 0 : 0; T.fee = TIERS[T.tier].fee; T.grade = TIERS[T.tier].grade; T.free = false; T.chipsIn = chipsIn; T.entries = Math.max(T.entrants, Math.round(+t.entries) || T.entrants); T.re = Math.min(RE_MAX, t.re | 0); T.closed = !!t.closed;
     if (Array.isArray(t.fre)) field.forEach((f, i) => { f.re = t.fre[i] | 0; }); if (Array.isArray(t.res)) G.players.forEach((p, i) => { p.re = t.res[i] | 0; });
+    T.bs = STRUCTURES[g.blinds] && g.blinds !== 'fixed' ? g.blinds : 'regular';
     T.on = true; T.field = field; T.final = !!t.final; T.ended = over; T.place = over ? Math.max(1, Math.min(T.entrants, t.place | 0)) : 0;
     T.busted = Math.max(0, T.entrants - field.length - G.players.filter(p => !p.out).length);
     G.players.forEach((p, i) => { if (i) setName(p, String(t.names[i])); p._counted = p.left = p.out; });
@@ -2465,7 +2468,8 @@ const T = { on: false, entrants: 30, entries: 30, chipsIn: 0, re: 0, tier: 0, fe
 const isTourney = () => G.opts.mode === 'tourney';
 /* 빅 블라인드 앤티: 혼자 치는 토너먼트에서만. 빅 블라인드가 블라인드와 같은 금액을 더 낸다 */
 const anteNow = () => T.on && !Net.on ? BB : 0;
-const structNow = () => STRUCTURES[isTourney() && G.opts.blinds === 'fixed' ? 'regular' : G.opts.blinds] || STRUCTURES.fixed;
+/* 블라인드 구조는 판을 치는 도중에 바뀌지 않는다: 캐시 게임은 그 테이블의 블라인드 그대로(고정), 토너먼트는 시작할 때 고른 구조(T.bs), 친구 방은 방을 열 때 정한 것 */
+const structNow = () => window.Net && (Net.on || Net.want) ? STRUCTURES[G.opts.blinds] || STRUCTURES.fixed : T.on || isTourney() ? STRUCTURES[T.on && T.bs || (G.opts.blinds === 'fixed' ? 'regular' : G.opts.blinds)] || STRUCTURES.regular : STRUCTURES.fixed;
 /* 이름이 바뀌면 다른 사람이다: 같이 친 판 수와 버릇 기록도 그 이름의 것으로(대회에서 돌아오면 전에 친 기록을 되찾는다) */
 function setName(p, name) {
   if (!p.isHuman && p.name !== name) { const m = p.met = p.met || {}, k = m[name] || [0]; m[p.name] = [p.seenBy || 0, Engine.renote(p, k[1])]; p.seenBy = k[0]; }
@@ -2473,6 +2477,7 @@ function setName(p, name) {
 function tourneyStart() {
   tSize();
   T.ended = false; T.tier = tierPick(); T.fee = TIERS[T.tier].fee; T.grade = TIERS[T.tier].grade; T.free = false;
+  T.bs = G.opts.blinds === 'fixed' || !STRUCTURES[G.opts.blinds] ? 'regular' : G.opts.blinds;
   T.on = true; T.busted = 0; T.place = 0; T.re = 0; T.entries = T.entrants; T.chipsIn = T.entrants * START_CHIPS; T.closed = false;
   T.itm = T.bubble = false;
   const pool = T_NAMES.slice().sort(() => Math.random() - 0.5), draw = w => pool.splice(pool.findIndex(n => T_WOMEN.has(n) === w), 1)[0];
@@ -2713,6 +2718,7 @@ G.setOpt = (k, v) => {
     else if (G.waitNext) G.waitNext(); else toast((G.opts.seats !== seats.length ? G.opts.seats + '인 테이블' : no) + ' · ' + LATER);
     return;
   }
+  if (k === 'blinds' && T.on && !T.ended && !(window.Net && Net.on)) { if (!STRUCTURES[v]) G.opts.blinds = 'regular'; toast('블라인드 구조 · 다음 토너먼트부터'); blind.keep = null; return; }
   if (k === 'blinds') { if (!STRUCTURES[v]) G.opts.blinds = 'fixed'; if (G.opts.blinds !== was && G.opts.blinds !== blind.keep) { blind.t0 = performance.now(); blind.base = blind.level; } blind.keep = null; blindShow(); try { clockDraw(); } catch (e) {} return; }
   if (k === 'stake') {
     G.opts.stake = STAKES[v] ? v | 0 : 0; if (!running || dlgDone || modeQuiet) return; if (!stakeWant()) { untoast(LATER); return; }

@@ -72,7 +72,8 @@ function syncControls() {
   for (const b of document.querySelectorAll('[data-flip]')) b.setAttribute('aria-checked', !!S[b.dataset.flip]);      // 이름만 적어 둔 스위치(data-flip="설정 이름")
   for (const b of $('setFollow').children) b.disabled = !!P3D.reduced;
   $('setLean').disabled = !!P3D.reduced;      // 동작 줄이기에서는 둘 다 쉰다(view.js)
-  for (const b of $('setBlinds').children) if (b.dataset.v === 'fixed') b.disabled = S.mode === 'tourney';      // 대회에는 고정 블라인드가 없다
+  /* 블라인드 구조는 토너먼트를 시작하기 전에만 고른다(캐시는 테이블 블라인드 그대로, 친구 방은 방을 열 때) */
+  { const T = Game.tourney, run = T && T.on && !T.ended; $('rowBlinds').hidden = Net.on || S.mode !== 'tourney'; for (const b of $('setBlinds').children) b.disabled = run || b.dataset.v === 'fixed'; }
   sw('setMusic', S.music); $('setMusic').disabled = !S.sound; $('setMusicVol').value = Math.round(S.musicVol * 100); $('setMusicVol').disabled = $('musicNext').disabled = !S.sound || !S.music;
   nowPlaying();
   $('setVol').value = Math.round(S.volume * 100); $('setVol').disabled = !S.sound;

@@ -475,7 +475,7 @@ const Net = window.Net = {
     if (!S || want || S.ended) return false;
     if (k === 'chair') { if (S.role === 'host') { const t = S.table && S.table[v]; if (t && t.kind === 'peer') { G().toast('친구 자리'); } else G().setOpt('chair', v); return true; } send({ t: 'c', k: v }); G().toast('자리 이동 · 다음 판'); return true; }
     if (k === 'seats' || k === 'mode') { G().toast('친구 테이블에서 나간 뒤에 가능'); return true; }
-    if (k === 'blinds' && S.role === 'guest') { G().toast('블라인드는 방장이 정함'); return true; }
+    if (k === 'blinds') { G().toast(S.role === 'guest' ? '블라인드는 방장이 정함' : '블라인드는 방을 열 때 정함'); return true; }
     return false;
   },
   /* 한 줄 보내기. 번호 = 보낸 때(초)라 1초에 하나뿐이고 새로고침해도 이어진다 */
@@ -545,7 +545,7 @@ function panel(on) { if (!box) build(); box.hidden = on === false; if (fr()) Fri
 /* 카드를 쥐고 있으면 한 번 더 눌러야 폴드하고 옮긴다(다른 게임으로 갈 때와 같다). id = 어느 단추인가 */
 let sure = '', sureT = 0;
 /* 방 설정: 테이블(5·9인), 인원(사람과 봇을 합친 수), 블라인드 속도, 빈자리 봇. 방을 열 때 한 화면에서 고르고, 다음에도 그대로 */
-const MODES = { std: '기본', wtb: '윈 더 버튼', 72: '7-2 게임' }, MODE_NOTE = { wtb: '이긴 사람이 다음 버튼', 72: '7-2 로 이기면 모두에게서 2BB' };
+const MODES = { std: '기본', wtb: '윈 더 버튼', s72: '7-2 게임' }, MODE_NOTE = { wtb: '이긴 사람이 다음 버튼', s72: '7-2 로 이기면 모두에게서 2BB' };
 const SET = (() => { let o = null; try { o = JSON.parse(store.get('p3d.roomset') || 'null'); } catch (e) {} o = o && typeof o === 'object' ? o : {};
   const seats = o.seats === 9 ? 9 : 5; return { seats, cap: int(o.cap, 2, seats) ? o.cap : seats, blinds: ['fixed', 'deep', 'regular', 'turbo'].includes(o.blinds) ? o.blinds : 'fixed', bots: o.bots !== false, mode: MODES[o.mode] ? o.mode : 'std' }; })();
 const BL = { fixed: '고정', deep: '천천히', regular: '보통', turbo: '빠르게' };
