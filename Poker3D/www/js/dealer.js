@@ -517,11 +517,20 @@ const WIDE = 0.13;                                   // 아주 큰 더미(아홉
 /* 더미를 미는 길: 깔린 카드·남의 칩·보드를 돌아가는 가장 짧은 길을 3 cm 격자에서 찾아 곧게 당긴 다음 모퉁이를 둥글린다(빙 돌아갔다 되돌아오지 않는다).
  * 보드·카드·칩 위를 지나는 1 m 는 빈 자리 몇 m 만큼 비싸다: 웬만하면 돌아가지만, 판이 꽉 차 있으면 한 바퀴를 도는 대신 가장자리를 스친다.
  * → { far(x, z) 거기까지 가는 값(m), path(x, z) 길 } */
+/* 같은 판·같은 더미·같은 쪽이면 다시 찾지 않는다: 팟을 주기 전에 길을 미리 보고(blockers) 곧 같은 길을 또 찾는다. 격자 3천 칸을 훑는 일이라 한 번이 느린 폰에서 몇 프레임이다 */
+const fieldMemo = [], rawMemo = []; let rawGrid = null;      // rawGrid = 손과 상관없는 값(장애물까지의 거리)의 격자: 왼손·오른손 길을 잇달아 찾을 때 같이 쓴다
 function pushField(g, skip, side) {
+  const r3 = v => Math.round(v * 1000), m = girth(g) + 0.012; let k = [g.uuid, r3(g.position.x), r3(g.position.z), r3(m), r3(brim(g)), r3(slim), r3(train), side, skip ? skip.uuid : '', rect.on ? [r3(rect.a), r3(rect.b), r3(rect.c), r3(rect.d)].join() : '', button && button.visible ? r3(button.position.x) + ',' + r3(button.position.z) : ''].join('|');
+  for (const o of groundObstacles(g, skip, m)) { k += '|'; for (const n in o) if (typeof o[n] === 'number') k += r3(o[n]) + ','; }
+  const hit = fieldMemo.find(e => e.k === k); if (hit) return hit.F;
+  const k0 = k.replace('|' + side + '|', '||'); let rm = rawMemo.find(e => e.k === k0); if (!rm) { rm = { k: k0, R: new Float32Array(81 * 37) }; rawMemo.unshift(rm); if (rawMemo.length > 4) rawMemo.pop(); }
+  rawGrid = rm.R; const F = pushField0(g, skip, side); fieldMemo.unshift({ k, F }); if (fieldMemo.length > 6) fieldMemo.pop(); return F;
+}
+function pushField0(g, skip, side) {
   const x0 = g.position.x, z0 = g.position.z, W = 81, H = 37, S = 0.03, N = W * H, A = { x: x0, z: z0 };
   const m = girth(g) + 0.012, out = brim(g) + 0.02, list = groundObstacles(g, skip, m).slice().concat(button && button.visible ? { x: button.position.x, z: button.position.z, r: 0.024, h: 1 } : []), bd = Object.assign({}, rect), tz = -0.36 + m * 0.8, tx = 0.19 + m * 0.8;
   /* side(+1 = +x 쪽)의 손이 민다: 그 손이 못 따라가는 데(칩만 미끄러져야 하는 데)는 멀리 가지 않는다 */
-  const h = handSide(side), cost = (x, z) => raw(x, z) + (x * side < -0.05 ? 4 : z < 0.02 || canPush(h, x * 0.92, z - 0.09) ? 0 : 2.5);
+  const h = handSide(side), hand = (x, z) => x * side < -0.05 ? 4 : z < 0.02 || canPush(h, x * 0.92, z - 0.09) ? 0 : 2.5, cost = (x, z) => raw(x, z) + hand(x, z), RG = rawGrid;
   const raw = (x, z) => {
     if (ell(x, z) > 0.86 || z < tz && Math.abs(x) < tx) return 14;                    // 레일 · 딜러의 칩 트레이
     if (bd.on && x > bd.a && x < bd.b && z > bd.c && z < bd.d) return 11;
@@ -531,13 +540,16 @@ function pushField(g, skip, side) {
   };
   const line = (p, q) => { const l = Math.hypot(q.x - p.x, q.z - p.z), n = Math.max(1, Math.ceil(l / 0.02)); let v = 0; for (let k = 0.5; k < n; k++) v += cost(lerp(p.x, q.x, k / n), lerp(p.z, q.z, k / n)); return v * l / n; };
   const X = i => i % W * S - 1.2, Z = i => Math.floor(i / W) * S - 0.54, id = (x, z) => clamp(Math.round((z + 0.54) / S), 0, H - 1) * W + clamp(Math.round((x + 1.2) / S), 0, W - 1);
-  const C = new Float32Array(N), val = i => C[i] || (C[i] = cost(X(i), Z(i))), far = new Float32Array(N).fill(1e9), from = new Int16Array(N).fill(-1), done = new Uint8Array(N), a = id(x0, z0), open = [a]; far[a] = 0;
-  while (open.length) {
-    let k = 0; for (let i = 1; i < open.length; i++) if (far[open[i]] < far[open[k]]) k = i;
-    const c = open[k], u = c % W; open[k] = open[open.length - 1]; open.pop(); done[c] = 1;
+  const C = new Float32Array(N), val = i => C[i] || (C[i] = (RG[i] || (RG[i] = raw(X(i), Z(i)))) + hand(X(i), Z(i))), far = new Float32Array(N).fill(1e9), from = new Int16Array(N).fill(-1), done = new Uint8Array(N), a = id(x0, z0), open = [a]; far[a] = 0;
+  /* 가장 가까운 칸부터(더미 힙: 같은 칸이 값이 줄 때마다 다시 들어가고, 이미 끝난 칸은 꺼낼 때 버린다) */
+  const hk = [0], hv = [a], up = (v, c) => { let i = hk.length; hk.push(v); hv.push(c); while (i > 0) { const p = (i - 1) >> 1; if (hk[p] <= v) break; hk[i] = hk[p]; hv[i] = hv[p]; i = p; } hk[i] = v; hv[i] = c; };
+  const pop = () => { const c = hv[0], v = hk.pop(), w = hv.pop(), n = hk.length; if (n) { let i = 0; for (;;) { let j = 2 * i + 1; if (j >= n) break; if (j + 1 < n && hk[j + 1] < hk[j]) j++; if (hk[j] >= v) break; hk[i] = hk[j]; hv[i] = hv[j]; i = j; } hk[i] = v; hv[i] = w; } return c; };
+  open.length = 0;
+  while (hk.length) {
+    const c = pop(); if (done[c]) continue; const u = c % W; done[c] = 1;
     for (let dz = -1; dz < 2; dz++) for (let dx = -1; dx < 2; dx++) {
       const n = c + dz * W + dx; if (!dx && !dz || u + dx < 0 || u + dx >= W || n < 0 || n >= N || done[n]) continue;
-      const v = far[c] + (dx && dz ? S * 1.4142 : S) * (val(c) + val(n)) / 2; if (v < far[n]) { if (far[n] > 1e8) open.push(n); far[n] = v; from[n] = c; }
+      const v = far[c] + (dx && dz ? S * 1.4142 : S) * (val(c) + val(n)) / 2; if (v < far[n]) { far[n] = v; from[n] = c; up(v, n); }
     }
   }
   const path = (x, z) => {
