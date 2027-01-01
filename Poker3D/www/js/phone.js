@@ -204,8 +204,15 @@ build();                                                  // 미리 만들어 �
 
 /* 놓을 자리와 주머니: 어디쯤에 어떤 자세로 있는지 */
 const P0 = new T.Vector3(), P1 = new T.Vector3(), soft = t => t * t * (3 - 2 * t);
+/* 카운터 앞에서도 폰을 카운터 위에 올려 둔다(테이블의 자리 spot 은 그대로 두고, 놓는 곳만 바꾼다) */
+const cage = () => Lounge.here === 'cage', off = () => !!Lounge.here && !cage(); let atCage = false, cs = null;
 function lay() {
-  const e = soft(pocket), n = P3D.seats[0].normal; P0.set(spot.x, TOP + 0.0004, spot.z); P1.set(View.sit.x + n.x * 0.16, View.sit.y - 0.36, View.sit.z + n.z * 0.16);
+  const e = soft(pocket);
+  if (atCage) {
+    if (!cs) cs = Counter.phoneAt(); const c = View.cur.pos; P0.set(cs.x, TOP + 0.0004, cs.z); P1.set(cs.x + (c.x - cs.x) * 0.7, TOP - 0.3, cs.z + (c.z - cs.z) * 0.7);
+    ph.position.lerpVectors(P0, P1, e); ph.position.y += Math.sin(Math.PI * Math.min(1, e * 1.6)) * 0.03; ph.rotation.set(e * 0.9, cs.h, 0, 'YXZ'); return;
+  }
+  const n = P3D.seats[0].normal; P0.set(spot.x, TOP + 0.0004, spot.z); P1.set(View.sit.x + n.x * 0.16, View.sit.y - 0.36, View.sit.z + n.z * 0.16);
   ph.position.lerpVectors(P0, P1, e); ph.position.y += Math.sin(Math.PI * Math.min(1, e * 1.6)) * 0.03; ph.rotation.set(e * 0.9, spot.h + (Math.atan2(n.x, n.z) - spot.h) * e, 0, 'YXZ');
 }
 function settle() {                                       // 자리를 새로 찾는다(찾는 동안 폰은 주머니에)
@@ -221,7 +228,8 @@ P3D.onFrame((dt, now) => {
   if (job) { const t = performance.now(); let r; do r = job.next(); while (!r.done && performance.now() - t < 1.2); if (r.done) { job = null; const s = r.value; next = !s || s.k > 2 || spot && len(s.x - spot.x, s.z - spot.z) < 0.004 && Math.abs(s.h - spot.h) < 0.02 ? null : s; } }
   if (next && (!spot || pocket === 1)) { spot = next; next = null; dots(); }      // 자리를 옮길 때는 주머니에 넣었다가 새 자리에 꺼내 놓는다
   if (spot && !Lounge.here) clearWay(dt);
-  const put = spot && !next && !tuck && !(job && pocket === 1) && !Lounge.here && !Lounge.leaving, was = pocket;
+  if (pocket === 1) atCage = cage();
+  const put = atCage ? cage() && !Lounge.moving && !Lounge.leaving && !!spot : spot && !next && !tuck && !(job && pocket === 1) && !Lounge.here && !Lounge.leaving, was = pocket;
   pocket = clamp(pocket + (put ? -1 : 1) * (P3D.reduced || document.body.classList.contains('away') ? 1 : dt / 420), 0, 1);
   const see = !!spot && pocket < 1 && !box && !landing; if (ph.visible !== see) { ph.visible = see; if (see) lay(); } else if (see && pocket !== was) lay();
   if (!see) { if (lit) sleepNow(); return; }
@@ -251,13 +259,13 @@ function rise(x, z) {
 /* 지금 화면에 보이는 폰 화면의 네 귀(왼위·오른위·오른아래·왼아래). 화면 밖이면 null */
 const Q = [[-1, -1], [1, -1], [1, 1], [-1, 1]], qv = new T.Vector3(), qp = { x: 0, y: 0, visible: false };
 function quad() {
-  if (!ph || !spot || pocket || Lounge.here) return null; const out = []; lay(); ph.updateMatrixWorld(); let on = 0;
+  if (!ph || !spot || pocket || off() || cage() !== atCage) return null; const out = []; lay(); ph.updateMatrixWorld(); let on = 0;
   for (const [u, v] of Q) { View.project(ph.localToWorld(qv.set(u * SIZE.w / 2, SIZE.t, v * SIZE.l / 2)), qp); if (!qp.visible) return null; if (qp.x > 0 && qp.x < innerWidth && qp.y > 0 && qp.y < innerHeight) on++; out.push(qp.x, qp.y); }
   return on ? out : null;
 }
 /* 그 점이 폰 위인가. 손가락으로 쓰는 화면에서는 작은 폰의 둘레를 44px 이 되게 넓혀 준다 */
 function hit(x, y) {
-  if (!ph || !ph.visible || Squeeze.active || View.overridden || overlay()) return false; const q = quad(); if (!q) return false; let inside = true, near = 1e9, side = 1e9;
+  if (!ph || !ph.visible || Squeeze.active || View.overridden && !atCage || overlay()) return false; const q = quad(); if (!q) return false; let inside = true, near = 1e9, side = 1e9;
   for (let i = 0; i < 4; i++) {
     const ax = q[i * 2], ay = q[i * 2 + 1], bx = q[(i * 2 + 2) % 8], by = q[(i * 2 + 3) % 8], dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy || 1, t = clamp(((x - ax) * dx + (y - ay) * dy) / l, 0, 1);
     if (dx * (y - ay) - dy * (x - ax) < 0) inside = false; near = Math.min(near, Math.hypot(x - ax - dx * t, y - ay - dy * t)); side = Math.min(side, Math.sqrt(l));
@@ -265,6 +273,7 @@ function hit(x, y) {
   return inside || near <= Math.max(6, (46 - side) / 2);
 }
 View.addTap(e => { if (!box && hit(e.clientX, e.clientY)) open(); });
+P3D.canvas.addEventListener('click', e => { if (atCage && !box && hit(e.clientX, e.clientY)) open(); });      // 카운터에서는 시점을 라운지가 쥐고 있어 View 의 탭이 오지 않는다
 
 /* ───────────── 화면 속 폰 ───────────── */
 css(`#scene.ph-over{cursor:pointer}

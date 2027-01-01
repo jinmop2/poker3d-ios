@@ -537,5 +537,5 @@ Lounge.add({
     });
   },
 });
-window.Counter = { tell(t) { first = t; }, pickUp, setDown, stow, unstow, sway, seatAt, bring, drop, mode, seat, refill() { if (mine && mine.cam) mine.rack.fill(me().chips); }, get carrying() { return !!(mine && mine.cam); }, kit: { get fig() { makeFig(); return fig; }, rig: need, w, E0, drop, handsUp }, _dbg: { get mine() { return mine; }, get staff() { return staff; }, get fig() { return fig; }, get what() { return what; }, rackSpot, spotK: () => spotV.k, makeRack } };
+window.Counter = { phoneAt: () => { const p = w(-0.2, 0.17); return { x: p.x, z: p.z, h: RY + 0.22 }; }, tell(t) { first = t; }, pickUp, setDown, stow, unstow, sway, seatAt, bring, drop, mode, seat, refill() { if (mine && mine.cam) mine.rack.fill(me().chips); }, get carrying() { return !!(mine && mine.cam); }, kit: { get fig() { makeFig(); return fig; }, rig: need, w, E0, drop, handsUp }, _dbg: { get mine() { return mine; }, get staff() { return staff; }, get fig() { return fig; }, get what() { return what; }, rackSpot, spotK: () => spotV.k, makeRack } };
 })();

@@ -298,7 +298,10 @@ async function visit(begin) {
   here = to.id; home = leaving = false; next = null; look = 0; hud.bet = 0; moving = true; buttons([]); note(''); hud(); cl.add('bj');      // 칩을 담는 동안부터 지난 판의 카드·결과는 치운다
   Game.hand = null; for (const q of Game.players) { q.lastAction = q.actKind = q.shown = ''; q.won = q.inHand = q.folded = false; }
   if (!begin) Dealer.attend(true);                            // 딜러가 일어나는 나를 본다
-  if (!begin && !Counter.carrying) await Counter.pickUp();
+  if (!begin && to.id === 'cage' && !Counter.carrying && p.chips > 0 && !(window.SeatCard && SeatCard.cash)) {      // 카운터로 갈 때는 칩을 들고 가지 않는다: 자리에서 바로 지갑으로 정산
+    const n = p.chips; p.chips = 0; Wallet.cashOut(n); Chips.setStack(p.stackGroup, 0); Counter.tell('칩 ' + Game.fmt(n) + ' 지갑에 넣음'); Game.logLine('캐시아웃 ' + Game.fmt(n) + ' · 지갑 ' + Game.fmt(Wallet.cash), 'me'); hud();
+  }
+  if (!begin && !Counter.carrying && p.chips > 0) await Counter.pickUp();
   while (to) {
     here = to.id; leaving = false; next = null; look = 0; hud.bet = 0; p.total = 0;
     note(''); buttons(to.tall ? to.tall() : []); buttons([]); hud(); Game.layout();      // 가장 큰 단추 묶음을 한 번 재서 그만큼 비워 둔다
@@ -345,7 +348,7 @@ async function visit(begin) {
 const Lounge = window.Lounge = {
   add(st) { stations.push(st); },
   request, leave, visit, menu, busy: false,
-  get wanted() { return wanted; }, get here() { return here; }, get late() { return late; }, get spot() { return home || leaving && !next ? null : next || here; }, get since() { return since; }, get leaving() { return leaving; }, get stations() { return stations; },
+  get wanted() { return wanted; }, get here() { return here; }, get late() { return late; }, get spot() { return home || leaving && !next ? null : next || here; }, get since() { return since; }, get leaving() { return leaving; }, get moving() { return moving; }, get stations() { return stations; },
   buttons, wait, ask, hud, label(t) { if (here) { el.back.hidden = false; el.back.disabled = true; el.back.firstElementChild.textContent = t; } }, note, say, hush, chin, pin, tag, broke, lag, quiet, refill, pick: v => { if (choose) choose(v); }, get waiting() { return !!choose; },
   set look(v) { look = v; }, get look() { return look; }, get seated() { return seated; },
   init() {
