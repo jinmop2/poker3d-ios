@@ -355,7 +355,9 @@ const Lounge = window.Lounge = {
     const lay = document.createElement('div'); lay.id = 'bjLabels'; lay.setAttribute('aria-hidden', 'true'); document.body.appendChild(lay);
     el = { money: $('bjMoney'), chips: $('bjChips'), bet: $('bjBet'), betL: $('bjBetL'), note: $('bjNote'), acts: $('bjActs'), back: $('bjBack'), go: $('bjGo'), menu: $('gameMenu'), say: tag('say low') };
     el.money.style.transition = 'opacity .2s';
-    el.back.onclick = () => { const st = here && byId(here); if (!st || !st.back || leaving || !st.back()) leave(); }; el.go.onclick = () => menu();
+    el.back.onclick = () => { const st = here && byId(here); if (!st || !st.back || leaving || !st.back()) leave(); }; const atCage = () => at('cage') && !home;
+    el.go.onclick = () => atCage() ? Net.panel() : request('cage');      // 위쪽 단추는 카운터로 가는 단추 하나다(게임은 카운터에서 바꾼다). 카운터에서는 폰이 없으니 '친구랑 하기'
+    setInterval(() => { const t = atCage() ? '친구랑 하기' : '카운터'; if (el.go.textContent !== t && !/[^\uac00-\ud7a3 ]/.test(t)) { if (el.go.dataset.t !== t) { el.go.dataset.t = t; el.go.textContent = t; } } }, 300);
     for (const st of stations) { if (st.init) st.init(); if (st.prep) st.prep(); }
     addEventListener('resize', () => { if (here) reserve(); });
     P3D.onFrame(frame);

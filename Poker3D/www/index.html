@@ -618,6 +618,7 @@ body.blook #scene.zoomable{cursor:zoom-out}
 
 /* ── 블랙잭 테이블 ── */
 #bjGo{width:auto;padding:0 12px;font-size:14px;white-space:nowrap}
+#bjGo[hidden],#tools #muteBtn,#tools #logBtn,#tools #helpBtn{display:none}      /* 기록·도움말은 폰 앱으로 옮겼다(단축키는 그대로) */
 #bjGo[aria-pressed="true"],#bjGo.armed{background:var(--brass);border-color:var(--brass);color:#1b1512}
 .tag.friend .nm span{color:var(--brass)}
 #party input[type=text]{width:150px;min-height:var(--tap);padding:0 10px;border:1px solid var(--line2);border-radius:8px;background:rgba(0,0,0,.25);color:var(--ivory);font:inherit;font-size:16px}
@@ -816,7 +817,7 @@ html[lang=en] #member .rules li::before{content:"Art. " counter(jo)} html[lang=j
   </div>
   <button id="boardBtn" type="button" aria-pressed="false" aria-label="바닥 카드 없음" title="바닥 카드 가까이 보기 (B)" disabled><span id="streetName" aria-hidden="true"></span><span id="boardStrip" aria-hidden="true"></span></button>
   <div id="tools">
-    <button class="tool" id="bjGo" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="gameMenu" aria-pressed="false" title="다른 게임으로 옮기기">게임</button>
+    <button class="tool" id="bjGo" type="button" aria-pressed="false" title="카운터로 가기">카운터</button>
     <button class="tool" id="muteBtn" type="button" aria-pressed="false" aria-label="소리 끄기" title="소리 (M)">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3l5-4v13l-5-4H4z"/><g class="on"><path d="M15.5 9a4.2 4.2 0 0 1 0 6"/><path d="M18 6.5a8 8 0 0 1 0 11"/></g><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg>
     </button>
