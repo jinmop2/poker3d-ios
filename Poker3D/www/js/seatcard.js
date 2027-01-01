@@ -25,12 +25,12 @@ function drawFront(g, no) {
   g.fillStyle = IVORY; g.fillRect(0, 0, 900, 600);
   g.fillStyle = GREEN; g.fillRect(0, 0, 900, 148); g.fillStyle = GOLD; g.fillRect(0, 148, 900, 7);
   g.textBaseline = 'alphabetic';
-  g.textAlign = 'left'; g.fillStyle = '#f0dca6'; g.font = '600 84px ' + FONT; g.fillText('토너먼트', 42, 105);
-  g.textAlign = 'right'; g.fillStyle = IVORY; g.font = '500 58px ' + FONT; g.fillText('테이블 1', 858, 97);
+  g.textAlign = 'left'; g.fillStyle = '#f0dca6'; g.font = '600 84px ' + FONT; g.fillText(kind === 'c' ? '캐시 게임' : '토너먼트', 42, 105);
+  g.textAlign = 'right'; g.fillStyle = IVORY; g.font = '500 58px ' + FONT; g.fillText(kind === 'c' && tag ? tag : '테이블 1', 858, 97);
   /* 자리 번호: 숫자와 '번' 을 한 덩어리로 가운데에 */
   g.fillStyle = INK; g.textAlign = 'left'; const n = String(no); g.font = '700 372px ' + FONT; const a = g.measureText(n).width; g.font = '600 168px ' + FONT; const b = g.measureText('번').width, x = 450 - (a + 14 + b) / 2;
   g.font = '700 372px ' + FONT; g.fillText(n, x, 468); g.font = '600 168px ' + FONT; g.fillText('번', x + a + 14, 460);
-  g.fillStyle = GREEN; g.font = '600 56px ' + FONT; g.fillText('시작 칩 ' + fmt(Game.START_CHIPS), 42, 562);
+  g.fillStyle = GREEN; g.font = '600 56px ' + FONT; g.fillText(kind === 'c' ? '칩 ' + fmt(me().chips) : '시작 칩 ' + fmt(Game.START_CHIPS), 42, 562);
   g.strokeStyle = 'rgba(18,58,43,.28)'; g.lineWidth = 3; rr(g, 12, 12, 876, 576, 24); g.stroke();
 }
 function drawBack(g) {
@@ -45,7 +45,7 @@ function drawBack(g) {
 }
 
 /* ═════════════ 카드 ═════════════ 카드 좌표: +z 앞면, +y 글자의 위, +x 글자의 오른쪽. 재질 = [앞, 뒤, 옆] */
-let card = null, cv = null, printed = 0;
+let card = null, cv = null, printed = 0, key = '', kind = 't', tag = '';      // kind 't' 토너먼트 · 'c' 캐시(칩 금액이 적힌다). tag = 캐시 테이블의 블라인드
 function geometry() {
   const ring = [], pos = [], nor = [], uv = [], idx = [], g = new T.BufferGeometry();
   for (const [cx, cy, a0] of [[W / 2 - R, H / 2 - R, 0], [R - W / 2, H / 2 - R, 1], [R - W / 2, R - H / 2, 2], [W / 2 - R, R - H / 2, 3]]) for (let i = 0; i <= 5; i++) { const a = (a0 + i / 5) * PI / 2; ring.push([cx + R * Math.cos(a), cy + R * Math.sin(a), Math.cos(a), Math.sin(a)]); }
@@ -64,7 +64,7 @@ function geometry() {
   return g;
 }
 function print(no) {
-  if (!cv || printed === no) return; printed = no;
+  const k = no + kind + (kind === 'c' ? tag + me().chips : ''); if (!cv || key === k) return; key = k; printed = no;
   const g = cv.image.getContext('2d'); g.setTransform(1.2, 0, 0, 1.2, 0, 0); drawFront(g, no); cv.needsUpdate = true;
 }
 function make() {
@@ -158,9 +158,13 @@ async function recall(stay) {                          // 도로 가져가 카�
   const o = holder(plainly(K().fig), 'R', 0, 0.022); eye = card.position; await take(o, desk(), 560, 0.03); await glide(o, over(o), 560, 0.01); await glide(o, away(o), 380, 0, -1);
   o.on = false; hand = null; card.visible = false; if (stay) return; eye = null; o.who.f.grip('R', 'relaxed', 200); const up = K().w(-0.08, -0.5, TOP + 0.06); await glide(o, held(up.x, up.y, up.z, o, RY, 0.2), 260, 0, 1); o.who.f.rest('R', 420);
 }
-function issue(no) { want = no; where = 'desk'; make(); owe(true); return order(() => bring(no)); }
+function issue(no, cash) { kind = cash ? 'c' : 't'; tag = cash && cash.tag || ''; want = no; where = 'desk'; make(); owe(true); return order(() => bring(no)); }
+/* 캐시: 금액이나 테이블이 바뀌었다 → 다시 적는다 */
+function amount(t) { if (t) tag = t; if (pend && kind === 'c') { print(want || printed); owe(true); } }
+/* 캐시 카드를 없던 일로(칩을 홀더에 담아 들고 갈 때) */
+function cancel() { if (hand) hand.dead = true; hand = eye = null; where = ''; if (card) card.visible = false; if (pend) { owe(false); Chips.setStack(me().stackGroup, me().chips); Game.updateHUD(); } }
 const back = () => order(async () => { await recall(); where = ''; owe(false); });      // 돈은 부른 쪽(counter.js)이 바로 이어서 돌려준다
-const show = no => { want = no; where = 'desk'; make(); print(no); set(desk(true)); owe(true); };
+const show = no => { kind = 't'; want = no; where = 'desk'; make(); print(no); set(desk(true)); owe(true); };
 /* 카드를 받아 둔 채 설정에서 자리를 바꿨다: 설정 창이 닫히면 직원이 새 카드로 바꿔 준다 */
 let want = 0, swapping = false;
 function reseat(no) {
@@ -270,11 +274,11 @@ async function present() {
   await slid; await come; await clear(); if (off()) return settle(o);
   const x = c.position.x, z = c.position.z; o.dead = true; o = holder(who, h, s.ry - yawTo(h, x, z), 0.018); await take(o, flat(x, z, s.ry), 130 + 900 * Math.hypot(x - m.x, z - m.z)); Sfx.play('cardPull', { pos: c.position, vol: 0.4 });      // 멎은 데서 다시 잰다
   await glide(o, held(HX(h) * 0.07, TOP + 0.2, -0.36, o, -HX(h) * 0.25, -0.85), 520, 0.02);
-  Dealer.say(printed + '번 자리, 확인했습니다', 1900); f.emote('nod'); await sleep(560);
+  Dealer.say(kind === 'c' ? printed + '번 자리, ' + fmt(p.chips) + ' 확인했습니다' : printed + '번 자리, 확인했습니다', 1900); f.emote('nod'); await sleep(560);
   await lay(o, KEPT(o), 480, 0.02, 0.62); where = 'kept'; eye = null;
   await Dealer.sell(p, p.chips, null, true); paid();
 }
-function paid() { where = 'kept'; owe(false); Game.updateHUD(); Actors.tidy(true); Game.logLine('싯카드 확인 · 시작 칩 ' + fmt(me().chips) + ' 받음', 'me'); }
+function paid() { where = 'kept'; owe(false); Game.updateHUD(); Actors.tidy(true); Game.logLine('싯카드 확인 · ' + (kind === 'c' ? '칩 ' : '시작 칩 ') + fmt(me().chips) + ' 받음', 'me'); }
 /* 몸짓 없이 끝낸다(동작 줄이기 · 빨리 감기 · 화면이 꺼져 있을 때) */
 function settle(o) {
   if (o) { o.dead = true; Dealer.figure.rest(o.h, 300); } hand = eye = null; const p = me(), t = P3D.spots.tray; P3D.killTweens(card); set(flat(t.x, t.z - 0.093, 0)); Chips.setStack(p.stackGroup, p.chips); if (P3D.reduced && !Game.auto) Dealer.say(printed + '번 자리, 확인했습니다', 1900); paid();
@@ -303,5 +307,5 @@ P3D.on('table', ({ why }) => {
 });
 P3D.on('set', ({ k, v }) => { if (k === 'mode' && v === 'tourney' && Lounge.here === 'cage' && !card) make(); });      // 카드를 꺼내는 순간에 그림을 만드느라 멈칫하지 않게 미리
 
-window.SeatCard = { issue, back, show, reseat, lift, land, give, get pending() { return pend; }, get eye() { return where === 'desk' ? eye : null; }, _dbg: { meet, make, print, holder, tilted, flat, held, get card() { return card; }, get where() { return where; }, get hand() { return hand; }, get ask() { return ask; } } };
+window.SeatCard = { issue, back, show, reseat, lift, land, give, amount, cancel, get pending() { return pend; }, get cash() { return pend && kind === 'c'; }, get eye() { return where === 'desk' ? eye : null; }, _dbg: { meet, make, print, holder, tilted, flat, held, get card() { return card; }, get where() { return where; }, get hand() { return hand; }, get ask() { return ask; } } };
 })();

@@ -243,7 +243,7 @@ const FULL = 5 * Chips.TUBE_N, haste = k => k < 4 ? 0.72 : k < 5 ? 0.66 : 0.6;  
 /* 손으로 옮기기에 너무 많은 칩은 화면이 어두운 사이에 옮긴다: 저절로 움직이는 것처럼 보이지 않게 */
 async function dark(f) { if (document.hidden) return f(); const b = document.body.classList; b.add('away'); await sleep(240); f(); await sleep(140); b.remove('away'); await sleep(160); }
 async function pickUp(at) {
-  const p = me(); at = at || seatAt(); need(); const R = mine.rack;
+  const p = me(); at = at || seatAt(); need(); const R = mine.rack; if (SeatCard.cash) SeatCard.cancel();      // 칩을 받기 전에 일어났다: 카드 대신 칩을 담아 간다
   if (p.chips < 5 || calm()) { if (at.self) at.self.group.visible = false; drop(); Chips.setStack(at.g, 0); return; }
   hurry = false; Lounge.label('칩을 담는 중');
   /* 홀더에 다 안 들어가거나 오갈 기둥이 너무 많은 더미(방금 딴 칩 무더기)는 한 줄씩 담지 않고 한꺼번에 담는다 */
@@ -432,7 +432,7 @@ function undo() {
   return false;
 }
 async function cashOut() {
-  const n = me().chips; note(''); say('칩 확인하겠습니다'); await takeBack(); me().chips = 0; Wallet.cashOut(n); hud(); return n;
+  const n = me().chips; note(''); if (SeatCard.cash) { say('취소해 드릴게요'); await SeatCard.back(); } else { say('칩 확인하겠습니다'); await takeBack(); } me().chips = 0; Wallet.cashOut(n); hud(); return n;
 }
 /* 들고 갈 칩이 새로 고른 테이블의 바이인 범위를 벗어나면 떠나기 전에 바꿔 준다(자리에 앉아 꺼내는 순간 저절로 달라지지 않게). bought = 칩을 받을 때 골라 둔 테이블 */
 let bought = -1;
@@ -441,6 +441,7 @@ async function match() {
   say(s.sb + '/' + s.bb + ' 테이블은 ' + fmt(lo) + '~' + fmt(hi) + '입니다', 3200);
   let fill = 0; if (Game.stakeWant()) { fill = await Game.moveStake(true); Chips.setStack(p.stackGroup, 0); }
   else { Wallet.cashOut(n); if (!Wallet.pick(s.bb)) fill = Wallet.fill(); p.chips = Wallet.buy(Wallet.pick(s.bb)); Game.logLine('테이블에 맞춰 ' + fmt(p.chips) + '칩으로 바꿈 · 지갑 ' + fmt(Wallet.cash), 'me'); }
+  if (SeatCard.cash) { SeatCard.amount(s.sb + '/' + s.bb); say(fmt(p.chips) + '칩으로 고쳐 드렸어요', 2200); if (fill) Game.toast('지갑 +' + fmt(fill) + ' · 칩 ' + fmt(p.chips)); await sleep(500); return; }
   Lounge.lag(Math.max(0, p.chips - n)); await serve(p.chips); say(fmt(p.chips) + '칩 여기 있습니다', 2200); if (fill) Game.toast('지갑 +' + fmt(fill) + ' · 칩 ' + fmt(p.chips)); await sleep(500);
 }
 let told = false, first = '';                                                    // 방금 한 안내를 다음 주문까지 남겨 둔다. first = 앱을 열자마자 알려 줄 것(지난번 칩이 지갑으로 돌아왔다)
@@ -456,8 +457,12 @@ async function play() {
   if (a === 'buy') {
     const n = Wallet.buy(pick);
     if (n) {
-      p.chips += n; p.out = false; bought = Game.opts.stake; Lounge.lag(n); say(add ? '합쳐서 다시 담아 드릴게요' : fmt(n) + '칩 여기 있습니다'); note('');
-      await serve(p.chips); say('확인해 주세요. 즐거운 시간 보내세요', 2400); Game.logLine('카운터에서 ' + fmt(n) + '칩 바이인 · 지갑 ' + fmt(Wallet.cash), 'me');
+      /* 홀덤 캐시: 칩 대신 자리와 금액이 적힌 싯카드를 준다. 칩은 자리에서 딜러가 내준다(칩을 들고 카운터에 온 사람은 홀더 그대로) */
+      const had = p.chips, s = now(), slip = holdem() && !calm() && (SeatCard.cash || !had);
+      p.chips += n; p.out = false; bought = Game.opts.stake; note('');
+      if (slip && SeatCard.cash) { SeatCard.amount(s.sb + '/' + s.bb); say('합쳐서 ' + fmt(p.chips) + '칩으로 적어 드렸어요', 2400); }
+      else if (slip) { say(fmt(n) + '칩 바이인 도와드릴게요'); await SeatCard.issue(seatNo(), { tag: s.sb + '/' + s.bb }); say(seatNo() + '번 자리예요. 딜러에게 내시면 칩을 드려요', 3000); }
+      else { Lounge.lag(n); say(add ? '합쳐서 다시 담아 드릴게요' : fmt(n) + '칩 여기 있습니다'); await serve(p.chips); say('확인해 주세요. 즐거운 시간 보내세요', 2400); } Game.logLine('카운터에서 ' + fmt(n) + '칩 바이인 · 지갑 ' + fmt(Wallet.cash), 'me');
     }
   } else if (a === 'enter') {
     if (enterT()) { say('토너먼트 참가 도와드릴게요'); note(''); await SeatCard.issue(seatNo()); say(seatNo() + '번 자리예요. 딜러에게 보여 주세요', 3000); }
@@ -513,6 +518,8 @@ Lounge.add({
     if (to && Game.ticket) { say('참가 취소해 드릴게요'); await SeatCard.back(); p.chips = 0; Game.ticket = false; Wallet.refund(Game.FEE); Game.logLine('토너먼트 참가 취소 · 지갑 ' + fmt(Wallet.cash), 'me'); hud(); }
     if (to) Game.choose('cash'); else if (Game.ticket) Game.choose('tourney');
     if (fast || !p.chips || calm()) { drop(); return; }
+    if (SeatCard.cash && to) { await SeatCard.back(); Lounge.lag(p.chips); await serve(p.chips); }      // 다른 게임으로: 카드를 칩으로 바꿔 준다
+    if (SeatCard.cash) await match();
     if (SeatCard.pending) return SeatCard.lift();
     if (!to && !Game.ticket) await match();
     mine.tall = ZERO; mine.d = OUT; await lift(mine, desk(), deskA); await perch(land());
