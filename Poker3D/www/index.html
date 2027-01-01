@@ -149,6 +149,16 @@ body.sqz-on .tag.dock{opacity:.45}
 @keyframes dot{0%,60%,100%{opacity:.25}30%{opacity:1}}
 .tag.turn{border-color:var(--brass);box-shadow:0 0 0 2px rgba(214,169,74,.3)}
 .tag.turn .dots{display:inline-flex}
+.tag.fm .nm span{color:#ff6b5e;letter-spacing:.12em;font-weight:800}
+.tag.fm :is(.ch,.act,.dots,.mood,.bl,.hc,.eq){display:none}.tag.fm{min-width:0;border-color:rgba(255,107,94,.6)}
+.tag .act.tocall{color:#f4ead2;font-weight:700}
+.tag .pop{position:absolute;left:50%;bottom:100%;margin-bottom:9px;transform:translateX(-50%);pointer-events:none;white-space:nowrap;line-height:1.05;text-align:center;font-family:var(--display);font-style:italic;text-shadow:0 2px 0 #000,0 0 10px rgba(0,0,0,.9);animation:tagpop 1.7s ease-out both;z-index:3}
+.tag.low .pop{bottom:auto;top:100%;margin:9px 0 0}
+.tag .pop b{display:block;font-size:24px;font-weight:900;letter-spacing:.04em;color:#f2b13c}
+.tag .pop span{display:block;font-size:14px;font-weight:700;font-style:normal;color:#fff}
+.tag .pop.allin b{color:#ff3b30;font-size:28px}.tag .pop.call b{color:#7fe0a0}.tag .pop.check b{color:#cfc6b2;font-size:20px}
+@keyframes tagpop{0%{opacity:0;transform:translateX(-50%) scale(1.6)}12%{opacity:1;transform:translateX(-50%) scale(1)}75%{opacity:1}100%{opacity:0;transform:translateX(-50%) translateY(-6px)}}
+@media (prefers-reduced-motion:reduce){.tag .pop{animation:none}}
 .tag.folded{opacity:.68;padding:1px 8px 2px;min-width:0}
 .tag.folded :is(.ch,.act,.dots){display:none}
 .tag.folded .nm{font-size:12.5px}

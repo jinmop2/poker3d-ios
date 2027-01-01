@@ -336,8 +336,10 @@ function updateHUD() {
     if (p.isHuman && !p.lane) { if (!p.tag.hidden) p.tag.hidden = true; continue; }
     const t = p.tag, nm = t.children[0], ch = t.children[1], act = t.children[2], hc = t.children[3], eq = t.children[4];
     /* 패를 깐 뒤에는 칩 줄 대신 카드와 족보를 보여 준다(이름표 키가 늘지 않게). 딴 금액은 이름 옆에 */
-    const cls = 'tag' + (G.turn === p.seat ? ' turn' : '') + (p.folded && p.inHand ? ' folded' : '') + (p.won ? ' win' : '') + (p.shown ? ' show' : '') + (p.tilt >= 0.5 ? ' tilt' : '') + (p.net === 'peer' ? ' friend' : '') + (p.out ? ' out' : '') + (p.veil ? ' under' : '') + (p.lane ? P3D.laneOf(p.seat) && P3D.laneOf(p.seat).rows > 2 ? ' lane one' : ' lane' : p.dock ? ' dock ' + (p.dock < 0 ? 'l' : 'r') : p.lowTag ? ' low' : '');
-    let dirty = false;
+    const fm = p.folded && p.inHand && !p.won && p.foldAt > 0 && performance.now() - p.foldAt < FOLDMS;      // 막 접었다: 이름 자리에 FOLD 가 잠깐 뜨고 이름표가 사라진다
+    const dirty0 = setText(nm.firstChild, fm ? 'FOLD' : who(p));
+    const cls = 'tag' + (G.turn === p.seat ? ' turn' : '') + (fm ? ' fm' : p.folded && p.inHand ? ' folded' : '') + (p.won ? ' win' : '') + (p.shown ? ' show' : '') + (p.tilt >= 0.5 ? ' tilt' : '') + (p.net === 'peer' ? ' friend' : '') + (p.out ? ' out' : '') + (p.veil ? ' under' : '') + (p.lane ? P3D.laneOf(p.seat) && P3D.laneOf(p.seat).rows > 2 ? ' lane one' : ' lane' : p.dock ? ' dock ' + (p.dock < 0 ? 'l' : 'r') : p.lowTag ? ' low' : '');
+    let dirty = dirty0;
     if (t._c !== cls) { t._c = cls; t.className = cls; dirty = true; }
     const d = btn && H.dealer === p.seat && p.inHand;
     if (nm.children[1].hidden === d) { nm.children[1].hidden = !d; dirty = true; }
@@ -345,15 +347,16 @@ function updateHUD() {
     dirty = setText(nm.children[4], !p.won ? '' : p.wonAmt > 0 ? '+' + fmt(p.wonAmt) : p.side ? '사이드팟' : '나눔') || dirty;
     const bl = p.actKind === 'blind' && !p.won;                       // 블라인드는 딜러 표시처럼 이름 옆에 작게
     dirty = setText(nm.children[5], bl ? p.lastAction[0] === '스' ? 'SB' : 'BB' : '') || dirty;
-    dirty = setText(act, p.won || bl ? '' : p.lastAction) || dirty;
-    const ak = 'act ' + (p.actKind || '');
+    const tc = G.turn === p.seat && H && !handOver && !p.isHuman ? H.legal(p.seat).toCall : 0;      // 차례인 사람: 콜하려면 얼마인가
+    dirty = setText(act, p.won ? '' : tc > 0 ? fmt(tc) + ' to call' : bl ? '' : p.lastAction) || dirty;
+    const ak = 'act ' + (tc > 0 ? 'tocall' : p.actKind || '');
     if (act.className !== ak) { act.className = ak; dirty = true; }
     let shown = p.lane ? '' : p.shown;                         // 보드 옆의 패는 카드가 바로 곁에 있다: 족보만
     if ((shown || p.lane) && H && seenBoard().length >= 3) shown += '<em>' + Engine.ranked(Engine.evalHand(p.cards.concat(seenBoard()))) + '</em>';
     dirty = setHTML(hc, shown) || dirty;
     const od = G.odds && !handOver && !p.won ? G.odds.pct[p.seat] : undefined, sd = od === 0 && G.odds.side[p.seat];
     dirty = setHTML(eq, od === undefined ? '' : (sd ? '<small class="s">사이드</small>' + sd : '<small>승률</small>' + od) + '%') || dirty;
-    const hide = p.out && !p.inHand && !p.lane || p.folded && p.inHand && !p.won || !!p.killed;      // 폴드한 사람은 그 판이 끝날 때까지 이름표가 없다. 올인 쇼다운에서 진 패를 걷힌 사람도
+    const hide = p.out && !p.inHand && !p.lane || p.folded && p.inHand && !p.won && !fm || !!p.killed;      // 폴드한 사람은 그 판이 끝날 때까지 이름표가 없다. 올인 쇼다운에서 진 패를 걷힌 사람도
     if (t.hidden !== hide) { t.hidden = hide; dirty = true; }
     if (dirty && !hide) { p.tagW = t.offsetWidth; p.tagH = t.offsetHeight; }
   }
@@ -1562,7 +1565,20 @@ function actionLabel(r) {
   if (r.type === 'call') return r.allIn ? '올인 콜' : '콜 ' + fmt(r.to);
   return (r.allIn ? '올인 ' : r.opened ? '벳 ' : '레이즈 ') + fmt(r.to);
 }
+/* 방송 자막처럼: 액션이 나오는 순간 그 사람 이름표 위에 굵은 글자가 떴다 사라진다(RAISE 금액 · ALL-IN · CALL · CHECK). 폴드는 이름 자리에 FOLD */
+const FOLDMS = 1100;
+function popAction(p, r) {
+  if (r.type === 'fold') { p.foldAt = performance.now(); setTimeout(updateHUD, FOLDMS + 40); return; }
+  if (!p.tag || p.isHuman && !p.lane) return;
+  const old = p.tag.querySelector('.pop'); if (old) old.remove();
+  const el = document.createElement('div'), all = r.allIn && r.type !== 'check';
+  el.className = 'pop ' + (all ? 'allin' : r.type);
+  const b = document.createElement('b'); b.textContent = all ? 'ALL-IN' : r.type === 'check' ? 'CHECK' : r.type === 'call' ? 'CALL' : r.opened ? 'BET' : 'RAISE'; el.appendChild(b);
+  if (r.type !== 'check' && r.to > 0) { const s = document.createElement('span'); s.textContent = fmt(r.to); el.appendChild(s); }
+  p.tag.appendChild(el); setTimeout(() => el.remove(), 1700);
+}
 function noteAction(p, r) {
+  popAction(p, r);
   p.actKind = r.allIn && r.type !== 'fold' && r.type !== 'check' ? 'allin' : r.type;
   const text = who(p) + ' ' + p.lastAction + (r.type === 'call' && r.allIn ? ' ' + fmt(r.to) : '');
   logLine(text, p.isHuman ? 'me' : r.type === 'fold' ? 'dimmed' : '');
