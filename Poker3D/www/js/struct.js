@@ -19,7 +19,7 @@ function draw() {
   const s = Game.structure(), t = s.tour;
   const k = JSON.stringify([s.name, s.rows, s.left < 0 ? '' : s.mm, t && [t.left, t.rank, t.avg, t.entries, t.reg, t.re, t.pool]]);
   if (k === key) return; key = k;
-  el.title.textContent = t ? t.tier + ' 토너먼트' : '블라인드 구조';
+  el.title.textContent = t ? t.tier + (t.daily ? '' : ' 토너먼트') : '블라인드 구조';
   /* 대회 클락: 레벨 · 남은 시간 · 블라인드(앤티) · 다음 레벨 */
   el.clock.textContent = ''; el.clock.hidden = !t;
   if (t) {
@@ -31,7 +31,7 @@ function draw() {
   el.facts.textContent = '';
   if (t) {
     el.facts.append(fact('남은 / 엔트리', (t.left || t.entrants) + ' / ' + (t.entries || t.entrants)), fact('평균 칩', fmt(t.avg || s.start)), fact('총상금', fmt(t.pool)),
-      fact('레지 마감', t.reg ? t.reg + '레벨 뒤' : '마감'), fact('리엔트리', t.reg ? t.re + '번 남음' : '끝'), fact('내 순위', t.left ? t.rank + '위' : '—'),
+      fact('레지 마감', t.daily ? '없음' : t.reg ? t.reg + '레벨 뒤' : '마감'), fact('리엔트리', t.daily ? '없음' : t.reg ? t.re + '번 남음' : '끝'), fact('내 순위', t.left ? t.rank + '위' : '—'),
       fact('참가비', fmt(t.fee)), fact('시작 칩', fmt(s.start)), fact('테이블', t.tables + '개'));
   } else if (s.start) el.facts.append(fact('시작 칩', fmt(s.start)));
   if (!t) el.facts.append(fact('레벨', s.min ? s.name + ' · ' + s.min + '분' : '블라인드 고정'));

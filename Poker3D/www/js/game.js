@@ -1792,7 +1792,7 @@ async function playHand(fx) {
   for (const p of G.players) Object.assign(p, { lastAction: '', actKind: '', shown: '', won: false, wonAmt: 0, mucked: false, tabled: false, killed: false, held: 0, meshes: [], peeked: [false, false], dead: 0 });
   if (T.on) await tourneySeat();
   if (fx) blindShow(); else blindTick();
-  const H = G.hand = new Engine.Hand(G.players, fx ? { fixed: fx, chip: fx.chip, sb: SB, bb: BB } : { dealer: G.dealer, sb: SB, bb: BB, rng: Net.rng, ante: anteNow() });
+  const H = G.hand = new Engine.Hand(G.players, fx ? { fixed: fx, chip: fx.chip, sb: SB, bb: BB } : { dealer: G.dealer, sb: SB, bb: BB, rng: T.on && T.daily ? dayRng(T.daily, G.handNo) : Net.rng, ante: anteNow() });
   if (Net.on) Net.deal(H);
   if (T.on && !Net.on && tLeft() <= 12) H.icm = { prizes: T.prizes.map((_, i) => G.prize(i + 1)), others: T.field.map(f => f.chips) };      // 상금권이 가까우면 상대들이 큰 승부를 상금으로 따진다(engine.js 의 ICM)
   gained = null; Review.last = null; if (H.players[0].inHand) Review.start(H, G.handNo);
@@ -2060,6 +2060,7 @@ function endDialog(bust, swap, bare) {
   const o = {}, sb = i => STAKES[i].sb + '/' + STAKES[i].bb;
   if (T.on) {
     const place = bust ? T.place : 1, itm = place <= T.paid;
+    if (T.daily) { o.title = '오늘의 대회 ' + place + '위' + (place === 1 ? '!' : ''); o.text = '보상 +' + fmt(itm ? G.prize(place) : DAY_JOIN) + ' · 지갑 ' + fmt(Wallet.cash); o.main = ['캐시 게임으로', 'cash']; o.alt = null; return openBox(o, f => { dlgDone = f; }); }
     o.title = !bust ? '토너먼트 우승!' : itm ? T.entrants + '명 중 ' + place + '위!' : T.entrants + '명 중 ' + place + '위로 탈락';
     o.text = (bust ? '블라인드 ' + fmt(SB) + '/' + fmt(BB) + ' · ' : '') + (itm ? '상금 +' + fmt(G.prize(place)) + ' · ' : '') + '지갑 ' + fmt(Wallet.cash);
     const short = Wallet.cash < fee(), dry = short && !Wallet.canFill;
@@ -2110,11 +2111,12 @@ function newGame(bare) {
   const wasT = T.on, desk = G.ticket; let paid = false; topped = 0; forfeit();
   if (!G.ticket) Wallet.cashOut(human().chips + human().total);
   if (!isTourney() && !T.on) Wallet.fresh();
-  if (isTourney() && !G.ticket && bare !== true && Wallet.cash < fee()) { topped = Wallet.fill(); if (Wallet.cash < fee()) quietly(() => App.set('mode', 'cash')); }      // 참가비가 없고 채울 수도 없다: 캐시로(거기서 '오늘은 여기까지')
+  if (isTourney() && !G.ticket && !dailyWant && bare !== true && Wallet.cash < fee()) { topped = Wallet.fill(); if (Wallet.cash < fee()) quietly(() => App.set('mode', 'cash')); }      // 참가비가 없고 채울 수도 없다: 캐시로(거기서 '오늘은 여기까지')
   T.on = isTourney(); if (!T.on) { stake = fitStake(); syncStake(); } const n0 = isTourney() ? START_CHIPS : buyIn(); blindReset();
   for (const p of people) if (p) { p.chips = n0; p.tilt = 0; }
   if (bare === true) human().chips = 0;
   else if (!isTourney()) { if (!Wallet.pick(BB)) topped = Wallet.fill(); human().chips = Wallet.buy(Wallet.pick(BB)); }      // 기본 바이인에 모자라면 지갑에 있는 만큼으로 앉는다
+  else if (dailyWant) G.ticket = false;
   else if (!G.ticket) { Wallet.enter(fee()); logLine('토너먼트 참가비 ' + fmt(fee()) + ' · 지갑 ' + fmt(Wallet.cash), 'me'); paid = true; }
   G.ticket = false; Actors.renew();
   for (const p of G.players) p.out = p.left = false;
@@ -2361,9 +2363,10 @@ async function run() {
     if (T.on && me.out && !G.auto && canRe() && await askRe()) { await dark(reEnter); continue; }
     if (T.on && (me.out || alive.length === 1 && !T.field.length)) {
       /* 상금과 전적은 여기서 한 번만. 끝났다는 것(ended)도 함께 남겨, 결과 창에서 앱이 다시 열려도 또 받지 않는다 */
-      const pl = me.out ? T.place : T.place = 1, prize = pl <= T.paid ? G.prize(pl) : 0; T.ended = true;
-      if (prize) { Wallet.win(prize); logLine('토너먼트 상금 +' + fmt(prize), 'win'); }
-      if (!G.auto) Stats.tourney(pl, T.entrants, prize); P3D.emit('tour', { place: pl, entrants: T.entrants, prize });
+      const pl = me.out ? T.place : T.place = 1, prize = pl <= T.paid ? G.prize(pl) : T.daily ? DAY_JOIN : 0; T.ended = true;
+      if (T.daily) daySave({ d: T.daily, place: pl, prize });
+      if (prize) { Wallet.win(prize); logLine((T.daily ? '오늘의 대회 보상 +' : '토너먼트 상금 +') + fmt(prize), 'win'); }
+      if (!G.auto) Stats.tourney(pl, T.entrants, prize); P3D.emit('tour', { place: pl, entrants: T.entrants, prize, daily: T.daily || 0, hands: G.handNo });
       if (G.keep) G.keep();
       if (!G.auto) await sleep(1500);
       await tourneyEnd(); continue;
@@ -2398,7 +2401,7 @@ G.staked = p => { const H = G.hand; return p.total + (H && H.ante && !H.settled 
 G.saveState = () => {
   const st = structNow(), per = st.min * 60000, now = Lounge.here ? Lounge.since : performance.now();      // 자리를 비운 동안 시계는 멈춰 있다
   return { blinds: G.opts.blinds, stake, level: blind.level, into: per && blind.t0 ? Math.max(0, Math.min(per, now - blind.t0 - per * (blind.level - (blind.base || 0)))) : 0,
-    ticket: !!G.ticket, tourney: T.on ? { field: T.field.map(f => ({ name: f.name, chips: f.chips })), names: G.players.map(p => p.name), seen: [...T.seen || []], looks: G.players.map(p => p.look || p.id), n: seats.length, busted: T.busted, final: !!T.final, entrants: T.entrants, ended: !!T.ended, place: T.place, entries: T.entries, chipsIn: T.chipsIn, re: T.re, tier: T.tier, closed: !!T.closed, res: G.players.map(p => p.re | 0), fre: T.field.map(f => f.re | 0) } : null };
+    ticket: !!G.ticket, tourney: T.on ? { field: T.field.map(f => ({ name: f.name, chips: f.chips })), names: G.players.map(p => p.name), seen: [...T.seen || []], looks: G.players.map(p => p.look || p.id), n: seats.length, busted: T.busted, final: !!T.final, entrants: T.entrants, ended: !!T.ended, place: T.place, entries: T.entries, chipsIn: T.chipsIn, re: T.re, tier: T.tier, daily: T.daily || 0, closed: !!T.closed, res: G.players.map(p => p.re | 0), fre: T.field.map(f => f.re | 0) } : null };
 };
 function restoreState(g) {
   if (!g || typeof g !== 'object') return;
@@ -2416,7 +2419,8 @@ function restoreState(g) {
     if (total !== chipsIn || over && !t.ended) return;      // 맞지 않는 저장분은 버리고 새 토너먼트로
     T.tier = TIERS[t.tier] ? t.tier | 0 : 0; T.fee = TIERS[T.tier].fee; T.grade = TIERS[T.tier].grade; T.free = false; T.chipsIn = chipsIn; T.entries = Math.max(T.entrants, Math.round(+t.entries) || T.entrants); T.re = Math.min(RE_MAX, t.re | 0); T.closed = !!t.closed;
     if (Array.isArray(t.fre)) field.forEach((f, i) => { f.re = t.fre[i] | 0; }); if (Array.isArray(t.res)) G.players.forEach((p, i) => { p.re = t.res[i] | 0; });
-    T.bs = STRUCTURES[g.blinds] && g.blinds !== 'fixed' ? g.blinds : 'regular';
+    T.bs = STRUCTURES[g.blinds] && g.blinds !== 'fixed' ? g.blinds : 'regular'; T.daily = 0;
+    if (t.daily > 0) { T.daily = t.daily | 0; T.free = true; T.fee = 0; T.grade = 0; T.bs = 'turbo'; }
     T.on = true; T.field = field; T.final = !!t.final; T.ended = over; T.place = over ? Math.max(1, Math.min(T.entrants, t.place | 0)) : 0;
     T.busted = Math.max(0, T.entrants - field.length - G.players.filter(p => !p.out).length);
     G.players.forEach((p, i) => { if (i) setName(p, String(t.names[i])); p._counted = p.left = p.out; });
@@ -2459,8 +2463,22 @@ const tierPick = () => Math.max(0, Math.min(tierWant | 0, LADDER.top, TIERS.leng
 const fee = () => T.on && !T.ended ? T.fee : TIERS[tierPick()].fee;      // 치고 있는 대회의 참가비, 아니면 다음에 낼 참가비
 Object.defineProperty(G, 'FEE', { get: fee }); G.TIERS = TIERS; G.ticket = false;
 G.tier = i => { if (i !== undefined && TIERS[i] && i <= LADDER.top) { tierWant = i; try { localStorage.setItem('p3d.tier', String(i)); } catch (e) {} } return tierPick(); };
+/* 오늘의 대회: 하루 한 번, 참가비 없음, 리엔트리 없음(프리즈아웃), 빠른 블라인드. 그날은 누구에게나 같은 카드가 나온다(판 번호로 씨를 준다). 순위에 따라 보상 칩 */
+const DAYP = [5000, 3000, 2000, 1500, 1000, 800], DAY_JOIN = 300;
+const dayKey = () => { const d = new Date(Date.now() + 9 * 3600e3); return d.getUTCFullYear() * 1e4 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate(); };      // 날짜는 한국 시각으로 바뀐다
+const dayRng = (day, no) => { let a = (Math.imul(day, 2654435761) ^ Math.imul(no + 1, 40503)) >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = (t + Math.imul(t ^ t >>> 7, 61 | t)) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
+let dailyWant = false, dayDone = (() => { try { return JSON.parse(localStorage.getItem('p3d.daily') || 'null') || {}; } catch (e) { return {}; } })();
+const daySave = o => { dayDone = o; try { localStorage.setItem('p3d.daily', JSON.stringify(o)); } catch (e) {} };
+G.daily = {
+  get day() { return dayKey(); }, get done() { return dayDone.d === dayKey(); }, get place() { return dayDone.d === dayKey() ? dayDone.place | 0 : 0; }, get running() { return T.on && !!T.daily && !T.ended; }, prizes: DAYP, join: DAY_JOIN,
+  /* → '' | 안 되는 까닭 */
+  start() {
+    if (G.daily.done) return '오늘은 이미 참가함'; if (window.Net && (Net.on || Net.want)) return '친구 테이블에서 나간 뒤에 가능'; if (T.on && !T.ended || G.ticket) return '토너먼트가 끝난 뒤에 가능';
+    dailyWant = true; if (G.opts.mode !== 'tourney') App.set('mode', 'tourney'); else if (dlgDone) dlgDone('new'); else G.requestRestart(); return '';
+  },
+};
 const regOpen = () => T.on && !T.ended && !T.free && blind.level < REG;                                         // ticket = 카운터에서 참가비를 이미 냈다
-G.prize = (place, n) => Math.round((n || T.entries || T.entrants) * (T.on ? T.fee : fee()) * (T.prizes[place - 1] || 0) / 100);
+G.prize = (place, n) => T.on && T.daily ? DAYP[place - 1] || 0 : Math.round((n || T.entries || T.entrants) * (T.on ? T.fee : fee()) * (T.prizes[place - 1] || 0) / 100);
 /* 카운터에서 게임 방식을 고른다(판 사이라 알림 없이). 실제로 바뀌는 것은 자리에 앉은 뒤 run() 에서 */
 G.choose = m => { if (G.opts.mode !== m) quietly(() => { G.opts.mode = m; App.set('mode', m); }); };
 G.sweep = () => clearTable();
@@ -2479,12 +2497,13 @@ function tourneyStart() {
   T.ended = false; T.tier = tierPick(); T.fee = TIERS[T.tier].fee; T.grade = TIERS[T.tier].grade; T.free = false;
   T.bs = G.opts.blinds === 'fixed' || !STRUCTURES[G.opts.blinds] ? 'regular' : G.opts.blinds;
   T.on = true; T.busted = 0; T.place = 0; T.re = 0; T.entries = T.entrants; T.chipsIn = T.entrants * START_CHIPS; T.closed = false;
-  T.itm = T.bubble = false;
+  T.itm = T.bubble = false; T.daily = 0;
+  if (dailyWant) { dailyWant = false; T.daily = dayKey(); T.free = true; T.fee = 0; T.grade = 0; T.bs = 'turbo'; daySave({ d: T.daily, place: 0 }); }
   const pool = T_NAMES.slice().sort(() => Math.random() - 0.5), draw = w => pool.splice(pool.findIndex(n => T_WOMEN.has(n) === w), 1)[0];
   for (const p of G.players) if (!p.isHuman) setName(p, draw(woman(p.look || p.id)));
   T.field = []; for (let i = 0; i < T.entrants - G.players.length; i++) T.field.push({ name: pool.pop() || ('선수 ' + (i + 1)), chips: START_CHIPS });
   T.seen = new Set(T.field.map(f => f.name).concat(G.players.map(p => p.name)));      // 이 대회에 나온 이름
-  logLine(TIERS[T.tier].name + ' 토너먼트 시작 · ' + T.entrants + '명 · ' + Math.ceil(T.entrants / seats.length) + '테이블 · 리엔트리 ' + REG + '레벨까지', 'h');
+  logLine(T.daily ? '오늘의 대회 시작 · ' + T.entrants + '명 · 리엔트리 없음' : TIERS[T.tier].name + ' 토너먼트 시작 · ' + T.entrants + '명 · ' + Math.ceil(T.entrants / seats.length) + '테이블 · 리엔트리 ' + REG + '레벨까지', 'h');
 }
 function tourneyStop() { if (!T.on) return; T.on = false; T.field = []; locals(); }
 const tLeft = () => T.field.length + G.players.filter(p => !p.out).length;
@@ -2678,7 +2697,7 @@ G.structure = () => {
   for (let i = from; i < Math.max(12, blind.level + 9); i++) { const l = levelAt(i); rows.push({ lv: i + 1, sb: l[0], bb: l[1], ante: tour && !Net.on ? l[1] : 0, now: i === blind.level }); if (!st.min) break; }
   const ts = T.on ? tStat() : null;
   return { name: st.name, min: st.min, left: c.left, mm: c.mm, rows, start: plain() ? START_CHIPS : 0, friend: !!(window.Net && Net.on),
-    tour: tour ? { fee: fee(), tier: TIERS[T.tier].name, entries: T.entries, reg: regOpen() ? REG - blind.level : 0, re: RE_MAX - T.re, entrants: T.entrants, tables: Math.ceil(T.entrants / seats.length), left: ts ? ts.left : 0, rank: ts ? ts.rank : 0, avg: ts ? ts.avg : 0, pool: (T.entries || T.entrants) * fee(), prizes: T.prizes.map((p, i) => [i + 1, p, G.prize(i + 1)]) } : null };
+    tour: tour ? { fee: fee(), tier: T.on && T.daily ? '오늘의 대회' : TIERS[T.tier].name, daily: !!(T.on && T.daily), entries: T.entries, reg: regOpen() ? REG - blind.level : 0, re: RE_MAX - T.re, entrants: T.entrants, tables: Math.ceil(T.entrants / seats.length), left: ts ? ts.left : 0, rank: ts ? ts.rank : 0, avg: ts ? ts.avg : 0, pool: T.on && T.daily ? DAYP.reduce((a, b) => a + b, 0) : (T.entries || T.entrants) * fee(), prizes: T.prizes.map((p, i) => [i + 1, p, G.prize(i + 1)]) } : null };
 };
 G.clock = () => { try { blindShow(); clockDraw(); if (window.Struct) Struct.tick(); } catch (e) {} };
 setInterval(G.clock, 500);
