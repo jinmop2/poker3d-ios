@@ -349,7 +349,7 @@ function updateHUD() {
     const bl = p.actKind === 'blind' && !p.won;                       // 블라인드는 딜러 표시처럼 이름 옆에 작게
     dirty = setText(nm.children[5], bl ? p.lastAction[0] === '스' ? 'SB' : 'BB' : '') || dirty;
     const tc = G.turn === p.seat && H && !handOver && !p.isHuman ? H.legal(p.seat).toCall : 0;      // 차례인 사람: 콜하려면 얼마인가
-    dirty = setText(act, p.won ? '' : fm ? 'FOLD' : tc > 0 ? fmt(tc) + ' to call' : bl ? '' : p.actKind === 'allin' ? 'ALL-IN' + (p.total > 0 ? ' ' + fmt(p.total) : '') : p.lastAction) || dirty;
+    dirty = setText(act, p.won ? '' : fm ? 'FOLD' : tc > 0 ? fmt(tc) + ' to call' : bl ? '' : p.actKind === 'allin' ? 'ALL-IN' + (p.total > 0 ? ' ' + fmt(p.total) : '') : tagWord(p.lastAction)) || dirty;
     const ak = 'act ' + (tc > 0 ? 'tocall' : p.actKind || '');
     if (act.className !== ak) { act.className = ak; dirty = true; }
     let shown = p.lane ? '' : p.shown;                         // 보드 옆의 패는 카드가 바로 곁에 있다: 족보만
@@ -1570,9 +1570,12 @@ function actionLabel(r) {
 }
 /* 방송 자막처럼: 액션이 나오는 순간 그 사람 이름표 위에 굵은 글자가 떴다 사라진다(RAISE 금액 · ALL-IN · CALL · CHECK). 폴드는 이름 자리에 FOLD */
 const FOLDMS = 1200;
+const TAGW = [['체크', 'CHECK'], ['콜', 'CALL'], ['레이즈', 'RAISE'], ['벳', 'BET'], ['폴드', 'FOLD'], ['먹', 'MUCK']];
+function tagWord(s) { for (const [k, e] of TAGW) if (s === k || s.startsWith(k + ' ')) return e + s.slice(k.length); return s; }      // 이름표의 액션은 영어로(기록과 딜러의 말은 그대로)
 function popAction(p, r) {
   if (r.type === 'fold') { p.foldAt = performance.now(); setTimeout(updateHUD, FOLDMS + 40); return; }
-  if (!p.tag || p.isHuman && !p.lane || r.allIn && r.type !== 'check') return;      // 올인은 따로 띄우지 않는다: 이름 밑 줄에 ALL-IN
+  return;      // 큰 글자는 띄우지 않는다: 이름 밑 줄에 영어로 적는다(tagWord)
+  if (!p.tag || p.isHuman && !p.lane) return;      // 올인은 따로 띄우지 않는다: 이름 밑 줄에 ALL-IN
   const old = p.tag.querySelector('.pop'); if (old) old.remove();
   const el = document.createElement('div'), all = r.allIn && r.type !== 'check';
   el.className = 'pop ' + (all ? 'allin' : r.type);
