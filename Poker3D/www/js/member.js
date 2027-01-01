@@ -70,6 +70,7 @@ function draw() {
     if (c.can('google')) { const b = btn('Google로 로그인', 'btn google', () => go('google')); b.disabled = busy; el.main.appendChild(b); }
     el.main.appendChild(btn('게스트로 입장', 'btn plain', () => { rename(el.name.value); panel(false); }));
     el.msg.textContent = note;
+    el.main.appendChild(btn('개인정보 처리방침', 'btn plain', () => { location.href = 'https://poker3d-9172bc.web.app/privacy'; }));      // 앱에서는 사파리로 열린다
   } else {
     el.main.appendChild(mk('p', 'kind', KIND[kind]));
     el.main.appendChild(btn('로그아웃', 'btn plain', async () => { if (busy) return; busy = true; await c.signOut(); busy = false; note = ''; draw(); tag(); }));
@@ -77,6 +78,7 @@ function draw() {
       clearTimeout(sureT); if (!sure) { sure = true; sureT = setTimeout(() => { sure = false; draw(); }, 5000); return draw(); }
       if (busy) return; sure = false; busy = true; note = '지우는 중'; draw(); note = await c.remove() || '탈퇴 처리됨'; busy = false; draw(); tag();
     }));
+    el.main.appendChild(btn('개인정보 처리방침', 'btn plain', () => { location.href = 'https://poker3d-9172bc.web.app/privacy'; }));
     el.msg.textContent = sure ? '계정과 보관한 지갑·전적이 지워짐' : note;
   }
 }
