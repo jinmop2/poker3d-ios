@@ -49,6 +49,18 @@ jobs:
           python3 .github/scripts/key.py "$KEY"
           python3 .github/scripts/check.py "$KEY"
 
+      # 빌드 기계가 매번 새것이라 개발 인증서가 쌓인다: 자동으로 만들어진 옛것만 치운다(사람이 만든 것과 배포용은 그대로)
+      - name: 옛 개발 인증서 치우기
+        if: env.ASC_KEY_ID != ''
+        continue-on-error: true
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          source .github/scripts/env.sh
+          KEY="$RUNNER_TEMP/certs.p8"; trap 'rm -f "$KEY"' EXIT
+          python3 .github/scripts/key.py "$KEY"
+          python3 .github/scripts/certs.py "$KEY"
+
       # 키가 있으면 서명까지 해서 묶는다(Apple 로그인 권한이 들어간다). 그게 안 되면 서명 없이 묶고 다음 단계에서 서명한다
       - name: 빌드
         env:
