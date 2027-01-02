@@ -618,6 +618,7 @@ body.blook #scene.zoomable{cursor:zoom-out}
 
 /* ── 블랙잭 테이블 ── */
 #bjGo{width:auto;padding:0 12px;font-size:14px;white-space:nowrap}
+body:not(.cage) :is(#rowSeats,#rowChair){display:none}      /* 인원과 내 자리는 카운터에서만 고른다 */
 #bjGo[hidden],#tools #muteBtn,#tools #logBtn,#tools #helpBtn{display:none}      /* 기록·도움말은 폰 앱으로 옮겼다(단축키는 그대로) */
 #bjGo[aria-pressed="true"],#bjGo.armed{background:var(--brass);border-color:var(--brass);color:#1b1512}
 .tag.friend .nm span{color:var(--brass)}

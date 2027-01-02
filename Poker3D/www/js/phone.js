@@ -227,9 +227,8 @@ P3D.onFrame((dt, now) => {
   }
   if (job) { const t = performance.now(); let r; do r = job.next(); while (!r.done && performance.now() - t < 1.2); if (r.done) { job = null; const s = r.value; next = !s || s.k > 2 || spot && len(s.x - spot.x, s.z - spot.z) < 0.004 && Math.abs(s.h - spot.h) < 0.02 ? null : s; } }
   if (next && (!spot || pocket === 1)) { spot = next; next = null; dots(); }      // 자리를 옮길 때는 주머니에 넣었다가 새 자리에 꺼내 놓는다
-  if (spot && !Lounge.here) clearWay(dt);
   if (pocket === 1) atCage = cage();
-  const put = atCage ? cage() && !Lounge.moving && !Lounge.leaving && !!spot : spot && !next && !tuck && !(job && pocket === 1) && !Lounge.here && !Lounge.leaving, was = pocket;
+  const put = atCage ? cage() && !Lounge.moving && !Lounge.leaving && !!spot : spot && !(next && mayMove) && !(job && pocket === 1) && !Lounge.here && !Lounge.leaving, was = pocket;      // 판 도중(테이블링·칩 받을 때)에는 폰을 치우지 않는다: 자리 옮기기는 새 판이 시작될 때만
   pocket = clamp(pocket + (put ? -1 : 1) * (P3D.reduced || document.body.classList.contains('away') ? 1 : dt / 420), 0, 1);
   const see = !!spot && pocket < 1 && !box && !landing; if (ph.visible !== see) { ph.visible = see; if (see) lay(); } else if (see && pocket !== was) lay();
   if (!see) { if (lit) sleepNow(); return; }
@@ -240,7 +239,7 @@ P3D.onFrame((dt, now) => {
 let fresh = true; P3D.on('table', () => { fresh = true; if (begun && !job) job = search(spot); }); P3D.on('dealt', () => { if (fresh && begun && !job && !Lounge.here) { fresh = false; job = search(spot); } });
 /* 칩이 불어나 폰에 닿았으면 다음 판을 시작할 때 다른 데로 옮긴다 */
 const mind = () => { own.x = spot.x; own.z = spot.z; own.c = spot.c; own.s = spot.s; }, crowd = () => { mind(); if (piles(spot).some(q => gap(own, q.x, q.z) < 0.022)) job = search(spot); };
-P3D.on('hand', () => { if (spot && !tuck && !job && !Lounge.here) crowd(); });
+let mayMove = true; P3D.on('hand', () => { mayMove = true; if (spot && !job && !Lounge.here) crowd(); }); P3D.on('dealt', () => { mayMove = false; });
 /* 딴 칩을 내 앞으로 쓸어 올 길(밀려온 자리에서 내 카드 자리까지: actors.js 의 sweepIn)에 폰이 있으면 칩을 다 쌓을 때까지 주머니에 넣어 둔다(tuck) */
 let tuck = false, heapT = 0;
 function clearWay(dt) {
@@ -604,6 +603,5 @@ window.Phone = {
 const jump = (id, name, tint, order, d, run, more) => Object.assign({ id, name, tint, order, icon: svg(d), open() { setTimeout(() => { close(true); run(); }, 0); } }, more);
 const help = jump('help', '도움말', '#6b5a8a', 80, '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.5a2.5 2.5 0 1 1 3.6 2.3c-.8.5-1.2 1-1.2 1.9"/><path d="M12 16.6h.01" stroke-width="2.4"/>', () => App.open('coach'));
 const party = jump('party', '친구방', '#2f6f8f', 20, '<circle cx="8.5" cy="9" r="3"/><circle cx="16.5" cy="10" r="2.4"/><path d="M3 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><path d="M15 14.6c2.6-.3 4.8 1.200 5.600 4"/>', () => Net.panel(), { locked: () => Game.tourney.on ? '토너먼트 끝난 뒤에 가능' : '' });
-const seat = jump('seat', '자리', '#7a5a2e', 85, '<path d="M7 4.5v8.500h10V4.500"/><path d="M5 13h14v3.500H5z"/><path d="M7 16.500V20M17 16.500V20"/>', () => App.open('settings', 'seatMap'), { hidden: () => !!(window.Lounge && Lounge.here) });
-for (const a of [settings, record, music, wallet, help, party, seat]) Phone.add(a);
+for (const a of [settings, record, music, wallet, help, party]) Phone.add(a);
 })();
