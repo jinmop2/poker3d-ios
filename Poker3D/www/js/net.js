@@ -144,7 +144,7 @@ const enc = new TextEncoder(), bytes = o => enc.encode(JSON.stringify(o)).length
 function fit(base, list) { const o = []; let n = bytes(base) + 40; for (const m of list) { n += bytes(m) + 1; if (n > 3900) break; o.push(m); } return o; }
 function publish() {
   if (!S || !S.chan) return;
-  const base = { v: 1, nm: myName(), pk: b64(myKeys().publicKey), z: document.hidden ? 1 : 0 };      // z: 화면을 꺼 두었다(판이 멈춰 있다)
+  const base = { v: 1, av: window.Me ? Me.code() : '', nm: myName(), pk: b64(myKeys().publicKey), z: document.hidden ? 1 : 0 };      // z: 화면을 꺼 두었다(판이 멈춰 있다)
   if (S.role === 'host' && S.mode && S.mode !== 'std') base.gm = S.mode;      // gm: 방의 모드
   if (S.role === 'host') base.lb = lobbyOf();                    // lb: 누가 어느 자리를 골랐나, 시작했나
   if (S.hurry) base.f = S.hurry;                                 // f: '빨리 넘기기'를 누른 판
@@ -175,6 +175,7 @@ function chatter(base) {
   for (const k of S.tk.slice().reverse()) { const b = bytes(k.m) + 1; if (n + b > 3900) { left = left || !k.at; continue; } n += b; base.tk.unshift(k.m); k.at = k.at || now; }
   if (left && !S.tkT) { const s = S; s.tkT = setTimeout(() => { s.tkT = 0; if (S === s && !s.ended) publish(); }, 500); }
 }
+const avOf = id => { const p = S.chan.list().find(p => p.peer === id), a = p && p.s && p.s.av; return window.Me && Me.ok(a) ? a : ''; };
 const nick = p => { const t = S.table && S.table.find(t => t.peer === p.peer); return t && t.name || S.nick[p.peer] || clean(p.s.nm); };
 const mates = () => S.chan.list().filter(p => p.s && (p.s.r === 'h' || p.s.r === 'g') && typeof p.s.pk === 'string');
 /* 남이 보낸 글: 같은 글은 한 번만(번호가 새로 붙어 다시 들어온 사람이어도 열쇠와 번호로 알아본다), 한 사람이 1초에 하나 넘게 보내면(잇달아 여섯 개까지는 봐준다) 버린다 */
@@ -361,7 +362,7 @@ const Net = window.Net = {
       open.forEach((i, j) => { const t = T[i], k = j < nb ? 'bot' : 'none'; if (t.kind !== k) { t.kind = k; t.chips = BUY; } });
       T.forEach((t, c) => {
         const p = at(c); if (t.kind !== 'none' && t.chips <= 0) { t.chips = BUY; if (t.kind !== 'bot' && p.chips <= 0) g.logLine((t.kind === 'me' ? '나' : t.name) + ' ' + g.fmt(BUY) + '칩 다시 받음', 'dimmed'); }
-        p.net = t.kind; p.peer = t.peer || null; X.seat(p, t.kind === 'none' ? 0 : t.chips, t.kind === 'peer' ? t.name : t.kind === 'me' ? X.NAMES[p.id] : uniq(X.NAMES[p.id], people(t)));
+        p.net = t.kind; p.peer = t.peer || null; X.wear(p, t.kind === 'peer' ? avOf(t.peer) : ''); X.seat(p, t.kind === 'none' ? 0 : t.chips, t.kind === 'peer' ? t.name : t.kind === 'me' ? X.NAMES[p.id] : uniq(X.NAMES[p.id], people(t)));
       });
       return null;
     }
@@ -374,7 +375,7 @@ const Net = window.Net = {
       const first = !S.seated; S.seated = true;
       if (n !== P3D.seats.length || c !== P3D.place) { g.opts.seats = n; g.opts.chair = c; await g.reseat(false, first); }
       if (first) { const h = hostPeer(); g.toast((h ? clean(h.s.nm) + '의 방 ' : '') + P3D.seatNo(c, n) + '번 자리'); }
-      T.forEach((t, i) => { const p = at(i); p.net = i === c ? 'me' : t[0] === 1 ? 'peer' : t[0] === 2 ? 'none' : 'bot'; X.seat(p, t[2], i === c ? X.NAMES[p.id] : clean(t[1])); });
+      T.forEach((t, i) => { const p = at(i); p.net = i === c ? 'me' : t[0] === 1 ? 'peer' : t[0] === 2 ? 'none' : 'bot'; X.wear(p, p.net === 'peer' ? avOf(t[3]) : ''); X.seat(p, t[2], i === c ? X.NAMES[p.id] : clean(t[1])); });
       X.blind(m.sb, m.bb, int(m.lv, 0, 400) ? m.lv : 0, +m.into || 0, m.bs); g.handNo = m.no - 1;
       return { dealer: seatOf(m.d), sbSeat: seatOf(m.s), bbSeat: seatOf(m.b), sbDead: !!m.sd, chip: m.ch === 1 ? 1 : 5 };
     }
@@ -410,8 +411,8 @@ const Net = window.Net = {
     let bell = 0, stop = 0;
     const mine = () => {
       const lim = dozing ? 15000 : LIMIT; dozing = false; document.body.style.setProperty('--lim', lim / 1000 + 's');
-      bell = setTimeout(() => { if (g.pending) g.toast('10초 남음'); }, lim - 10000);
-      stop = setTimeout(() => { if (!g.pending) return; dozing = true; const out = H.legal(0).toCall > 0; g.toast(out ? '시간 초과 · 폴드' : '시간 초과 · 체크'); g.pending({ type: out ? 'fold' : 'check' }); }, lim);
+      
+      stop = setTimeout(() => { if (!g.pending) return; dozing = true; const out = H.legal(0).toCall > 0; g.pending({ type: out ? 'fold' : 'check' }); }, lim);
       document.body.classList.add('timed'); return mineFn();      // 화면 아래 금색 줄이 그동안 줄어든다
     };
     const off = () => { clearTimeout(bell); clearTimeout(stop); document.body.classList.remove('timed'); };

@@ -126,7 +126,7 @@ async function push() {
   const cash = worth(); if (cash < 0) return;
   let stats = null; try { stats = window.Stats ? Stats.state() : null; } catch (e) { /* 전적 없이 */ }
   let fr; try { fr = window.Friends ? Friends.state() : undefined; } catch (e) { /* 친구 없이 */ }
-  const n = (store.get(NM) || '').slice(0, 16), d = JSON.stringify({ cash, stats, fr }); if (d.length > 19000 || n + d === wrote) return;
+  const n = (store.get(NM) || '').slice(0, 16), d = JSON.stringify({ cash, stats, fr, me: window.Me ? Me.code() : '' }); if (d.length > 19000 || n + d === wrote) return;
   const who = A, t = await token(); if (!t || A !== who || pending) return;
   const r = await req('PUT', dbUrl('u/' + who.uid, t), { n, d, at: NOW });
   if (r.ok && A === who) { wrote = n + d; if (r.json && typeof r.json.at === 'number') store.set(SK, JSON.stringify({ uid: who.uid, at: r.json.at })); }
@@ -135,7 +135,7 @@ async function pull() {
   saved = null; pending = null; const who = A; if (!who || who.kind === 'guest') return;
   const t = await token(); if (!t) return;
   const r = await req('GET', dbUrl('u/' + who.uid, t)); if (!r.ok || !r.json || A !== who) return;
-  try { const o = JSON.parse(r.json.d); if (Number.isFinite(+o.cash) && +o.cash >= 0) saved = { cash: Math.round(+o.cash), stats: o.stats || null, fr: o.fr || null, n: typeof r.json.n === 'string' ? r.json.n : '', at: +r.json.at || 0 }; } catch (e) { /* 망가진 자료는 없는 셈 */ }
+  try { const o = JSON.parse(r.json.d); if (Number.isFinite(+o.cash) && +o.cash >= 0) saved = { cash: Math.round(+o.cash), stats: o.stats || null, fr: o.fr || null, me: o.me || '', n: typeof r.json.n === 'string' ? r.json.n : '', at: +r.json.at || 0 }; } catch (e) { /* 망가진 자료는 없는 셈 */ }
   if (saved && saved.at > synced()) { pending = saved; adopt(); }
 }
 function adopt() {
@@ -143,6 +143,7 @@ function adopt() {
   if (Wallet.held && g.players[0].chips > 0) return false;
   const p = pending; pending = null;
   Wallet.adopt(p.cash);
+  if (p.me && window.Me && !Me.code()) Me.set(p.me);
   if (p.stats) { store.set('p3d.stats', JSON.stringify(p.stats)); try { Stats.load(); } catch (e) { /* 전적은 그대로 */ } }
   if (p.n && !store.get(NM)) store.set(NM, p.n);
   if (p.fr && window.Friends) { try { Friends.adopt(p.fr); } catch (e) { /* 친구는 그대로 */ } }

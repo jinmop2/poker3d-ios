@@ -1969,7 +1969,8 @@ function leave(p) {
 /* 한 사람을 그 자리에 앉힌다. 자기 카드·칩이 놓이는 축(가장자리 법선)을 정면으로 — 타원 테이블에서는 중심을 보는 것과 다르다 */
 function sit(p, c) {
   const s = seats[p.seat];
-  p.figure = People.create({ role: 'opponent', seat: p.seat, position: s.body, facing: s.heading + PI, look: Object.assign({}, c.look) });
+  const mine = p.wear && window.Me ? Me.cast(p.wear) : '';      // 친구가 꾸민 모습(얼굴은 c, 색만 다르다)
+  p.figure = People.create({ role: 'opponent', seat: p.seat, position: s.body, facing: s.heading + PI, look: Object.assign({}, c.look, mine ? { cast: mine } : null) });
   return ST[p.seat] = newState(p, p.figure, c.man, false);
 }
 /* 새 사람을 앉힌다: 앞사람의 모형은 치우고 CAST[id] 의 차림과 버릇으로. 이름표·칩·자리는 그대로 */
@@ -2142,7 +2143,7 @@ const Actors = window.Actors = {
     People.piles = players.flatMap(p => [{ group: p.stackGroup, seat: p.seat, bet: false }, { group: p.betGroup, seat: p.seat, bet: true }]);      // 손·팔이 피할 칩 더미. 사람을 만들기 전에 바꾼다(만들면서 치운 더미를 되살리지 않게)
     for (const p of players) {
       if (p.isHuman) continue;
-      sit(p, CAST[p.look || p.id] || CAST[1]);
+      sit(p, CAST[p.wear ? +p.wear[0] : p.look || p.id] || CAST[1]);
     }
     self = People.create({ role: 'self', position: V(CAM_POS.x, 0, CAM_POS.z), facing: me.heading + PI, seat: 0 });
     ST[0] = newState(players[0], self, SELF_MAN, true);

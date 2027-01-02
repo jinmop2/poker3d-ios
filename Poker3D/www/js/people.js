@@ -997,7 +997,7 @@ function resolveLook(role, given) {
   given = given || {};
   let base;
   if (role === 'dealer') base = { build: 'm', top: 'vest', suit: 0x141316, shirt: 0xf2eee6, skin: 0xe0b48f, hair: 0x15100d, hairStyle: 'short', bow: 0x101012, badge: '딜러', pants: 0x131316, extra: '' };
-  else if (role === 'self') base = { build: 'm', top: 'jacket', suit: 0x23262d, shirt: 0xe9e5dc, skin: 0xd9a47e, hair: 0x1a1512, hairStyle: 'short', tie: false, watch: false, pants: 0x1b1c21, extra: '' };
+  else if (role === 'self') base = Object.assign({ build: 'm', top: 'jacket', suit: 0x23262d, shirt: 0xe9e5dc, skin: 0xd9a47e, hair: 0x1a1512, hairStyle: 'short', tie: false, watch: false, pants: 0x1b1c21, extra: '' }, window.Me ? Me.self() : null);
   else {
     const ex = PRESETS[given.extra] ? given.extra : '', list = PRESETS[ex];
     base = Object.assign({ suit: 0x26303f, skin: 0xd9a47e, hair: 0x1a1512, extra: ex, shirt: 0xe9e5dc, pants: 0x1d1e24 }, list[used[ex]++ % list.length]);

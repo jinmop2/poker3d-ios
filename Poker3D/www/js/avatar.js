@@ -36,9 +36,16 @@ const VARY = {
   yeji: { from: 'jia', updo: true, skin: [1.03, 1.0, 0.98], hair: [0.7, 0.72, 0.85], cloth: [1, 0.97, 0.90, 0.82], face: { w: -0.02, jaw: -0.03, len: 0.03, nose: 0.0015, brow: -0.006 } },
   sohee: { from: 'seoyeon', hairOf: 'jia', push: 0.0120, skin: [1.05, 1.05, 1.06], hair: [3.4, 1.5, 1.1], cloth: [0.28, 0.21, 0.34, 1.5], face: { w: 0.05, jaw: 0.03, len: -0.05, nose: -0.002, brow: 0.015 } },
 };
-const made = {};
+const made = {}, custom = {};
 function cast(id) {
-  const all = window.CAST, v = VARY[id]; if (!id || !all) return null; if (!v) return all[id] || null;
+  const all = window.CAST; if (!id || !all) return null;
+  /* 내 캐릭터: '얼굴~살결,머리색,옷' — 그 얼굴의 메시는 그대로 쓰고(gid) 색만 바꾼다 */
+  if (id.indexOf('~') > 0) {
+    if (made[id]) return made[id]; const [f, code] = id.split('~'), C0 = cast(f), w = custom[code]; if (!C0 || !w) return C0;
+    const v = Object.assign({ from: f }, C0.v); if (w.skin) v.skin = (v.skin || [1, 1, 1]).map((c, i) => c * w.skin[i]); if (w.hair) v.hair = w.hair; if (w.cloth) v.cloth = w.cloth;
+    return made[id] = Object.assign({}, C0, { v, gid: C0.gid || f, tone: w.skin ? C0.tone.map((c, i) => Math.min(1, c * Math.pow(w.skin[i], 0.45))) : C0.tone });
+  }
+  const v = VARY[id]; if (!v) return all[id] || null;
   if (made[id]) return made[id]; const C = all[v.from]; if (!C) return null;
   const F = v.face, H = C.J.head, eyY = (C.eye[0][1] + C.eye[1][1]) / 2, eyZ = C.eye[0][2], s01 = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
   /* 머리 둘레를 한 장의 매끄러운 변형으로 옮긴다: 얼굴·머리카락·속눈썹·눈이 함께 따라간다. 목(머리뼈 자리) 아래는 그대로 */
@@ -187,8 +194,8 @@ function materials(q, tx, v, press) {
   const o = q.opt || {}, k = o.k || 1, morph = !!q.mo, hair = q.kind === 'hair';
   const b = { skinning: true, morphTargets: morph, morphNormals: !!q.sn, map: tx[q.tex], roughness: o.rough || (q.kind === 'body' ? 0.62 : hair ? 0.7 : 0.85),
     color: new T.Color().setScalar((q.kind === 'body' ? 0.60 : hair ? 0.8 : 0.66) * k) };
-  if (v && q.kind === 'body') b.color.multiply(new T.Color(v.skin[0], v.skin[1], v.skin[2]));
-  if (v && hair) { const d = q.dye || [1, 1, 1]; b.color.multiply(new T.Color(v.hair[0] / d[0], v.hair[1] / d[1], v.hair[2] / d[2])); }      // dye = 그 머리 그림이 이미 밝은 만큼
+  if (v && v.skin && q.kind === 'body') b.color.multiply(new T.Color(v.skin[0], v.skin[1], v.skin[2]));
+  if (v && v.hair && hair) { const d = q.dye || [1, 1, 1]; b.color.multiply(new T.Color(v.hair[0] / d[0], v.hair[1] / d[1], v.hair[2] / d[2])); }      // dye = 그 머리 그림이 이미 밝은 만큼
   if (q.nmap) b.normalMap = tx[q.nmap];
   const std = x => new T.MeshStandardMaterial(Object.assign({}, b, x));
   if (q.kind === 'eyes') return [std({ roughness: 1, envMapIntensity: 0.12, color: new T.Color(1, 0.97, 0.96), polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 0 })];      // 눈알을 눈꺼풀보다 살짝 뒤로: 눈 밑 살에 검은 점이 비치던 것
@@ -317,7 +324,7 @@ function build(id, group) {
   const bones = NAMES.map(() => { const b = new T.Bone(); b.matrixAutoUpdate = false; return b; }), skel = new T.Skeleton(bones, NAMES.map(() => new M4()));
   const morphs = [], M = i => bones[i].matrixWorld, skull = new T.Sphere(new V3().fromArray(C.J.head), 0);
   for (const q of C.parts) {
-    const e = form(id, q, C), top = q.kind === 'hair' || q.kind === 'eyes' || q.kind === 'eyelashes', g = top ? shell(e, skull, C.J.head) : e.g, ix = e.ix;
+    const e = form(C.gid || id, q, C), top = q.kind === 'hair' || q.kind === 'eyes' || q.kind === 'eyelashes', g = top ? shell(e, skull, C.J.head) : e.g, ix = e.ix;
     if (top) own.push({ dispose() { e.spare.push(g); } });
     materials(q, tx, C.v, press).forEach((mt, i) => {
       own.push(mt);
@@ -391,7 +398,7 @@ function build(id, group) {
 
   /* 앞면 표본이 레일 속으로 들어간 가장 깊은 곳 */
   function touch(M) {
-    const e = M.elements, F = front(id, C), { z, k, c, top, a, b } = rail; let m = 0;
+    const e = M.elements, F = front(C.gid || id, C), { z, k, c, top, a, b } = rail; let m = 0;
     for (let i = 0; i < F.length; i += 3) {
       const x = F[i], y = F[i + 1], q = F[i + 2], px = e[0] * x + e[4] * y + e[8] * q + e[12], pe = e[2] * x + e[6] * y + e[10] * q + e[14] - z - (k + c * px) * px; if (pe <= m) continue;      // pe = 바깥 가장자리에서 안쪽으로, pt = 윗면에서 아래로
       const pt = top - e[1] * x - e[5] * y - e[9] * q - e[13]; if (pt <= m) continue;
@@ -453,6 +460,6 @@ function build(id, group) {
     eyeMid: out => out.copy(EM).applyMatrix4(M(I.head)), dispose() { for (const o of own) o.dispose(); skel.dispose && skel.dispose(); } };
 }
 
-window.Avatar = { has: id => !!cast(id), build, ahead, skinShade, setDetail,
+window.Avatar = { has: id => !!cast(id), tint(code, w) { custom[code] = w; }, build, ahead, skinShade, setDetail,
   shape(id) { const C = cast(id), n0 = new V3().fromArray(C.J.neck), n = new V3().fromArray(C.J.head).sub(n0).applyQuaternion(upright(C)).add(n0).applyMatrix4(T0INV); const len = (a, b) => new V3().fromArray(C.J[a]).distanceTo(new V3().fromArray(C.J[b])); return { sx: C.J.SL[0], l1: len('SL', 'EL'), l2: len('EL', 'WL'), ny: n.y, nz: n.z, ex: [C.eye[0][0], (C.eye[0][1] + C.eye[1][1]) / 2 - C.J.head[1], C.eye[0][2] - C.J.head[2]], tone: C.tone }; } };
 })();

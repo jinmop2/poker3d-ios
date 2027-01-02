@@ -54,7 +54,7 @@ const DEAL = { take: 2,
 const got = {};                                    // 이름 → { core, talk 눌린 파일, miss 못 받은 횟수, at 그때, n 말마다 몇 번째 }
 let busy = 0, dead = false, whole = false;         // busy = 받기 시작한 때(0 = 놀고 있음), whole = 토막을 못 푸는 기기다
 const bus = () => (window.Sfx && Sfx.bus && Sfx.bus()) || null;
-const nameOf = p => WHO[p.look || p.id] || '';
+const nameOf = p => WHO[p.wear ? +p.wear[0] : p.look || p.id] || '';
 const on = () => !dead && !!(window.App && App.settings.calls) && !(window.Lounge && Lounge.here) && !(window.Game && Game.quitting && Game.quitting());
 const seated = () => (window.Game && Game.players || []).filter(p => p && !p.isHuman).map(nameOf).filter(id => CLIPS[id]);
 const JIA = 'jia', deals = () => !dead && !whole && !!(window.App && App.settings.dealer);      // 딜러가 소리 내어 말하나

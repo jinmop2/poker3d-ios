@@ -2287,13 +2287,15 @@ G._net = {
   async load(s) {
     await clearTable(); cleared = null; wipe();
     G.opts.seats = s.seats; G.opts.chair = s.chair; if (seatWant()) await reseat(false, true);
-    people.forEach((p, i) => { if (p) { p.chips = s.chips[i]; p.net = p.peer = null; } });
+    people.forEach((p, i) => { if (p) { p.chips = s.chips[i]; p.net = p.peer = null; G._net.wear(p, ''); } });
     for (const p of G.players) G._net.seat(p, p.chips, p.name);
     G.dealer = s.dealer; G.handNo = s.handNo; Object.assign(G.stats, s.stats);
     G.opts.blinds = App.settings.blinds; blind.level = blind.base = 0; [SB, BB] = levelAt(0); restoreState(s.game); if (T.on) relook(); else locals(); blindShow(); updateHUD();
   },
   hurry() { if (!ff && G.hand && !handOver) { ff = true; P3D.speed = G.opts.speed * 0.3; } updateHUD(); },      // 방에서 나왔다: 하던 동작만 얼른 마친다(테이블을 비울 때 제 속도로 돌아온다)
-  fresh() { wipe(); G.handNo = 0; G.stats.hands = G.stats.won = G.stats.best = 0; blindReset(); locals(); logLine('친구 테이블', 'h'); updateHUD(); },
+  fresh() { for (const p of people) if (p) G._net.wear(p, ''); wipe(); G.handNo = 0; G.stats.hands = G.stats.won = G.stats.best = 0; blindReset(); locals(); logLine('친구 테이블', 'h'); updateHUD(); },
+  /* 친구가 꾸민 모습을 그 자리에(code 가 비면 원래 사람으로) */
+  wear(p, code) { code = code || ''; if ((p.wear || '') === code || p.isHuman || !Actors.recast) return; p.wear = code; Actors.recast(p, code ? +code[0] : p.look || p.id); },
   seat(p, chips, name) { p.chips = chips; p.bet = p.total = 0; p.dead = p.late = 0; const out = chips <= 0; if (out !== !!p.out || !out) Actors.setOut(p, out); p.out = out; if (p.name !== name) setName(p, name); refreshChips(p); },
   blind(sb, bb, lv, into, bs) { SB = sb; BB = bb; if (Object.keys(STRUCTURES).includes(bs)) G.opts.blinds = bs; blind.level = blind.base = lv; blind.t0 = performance.now() - Math.max(0, Math.min(36e5, into)); blindShow(); },
   blindNow() { const s = G.saveState(); return { lv: blind.level, into: Math.round(s.into), bs: G.opts.blinds }; },
