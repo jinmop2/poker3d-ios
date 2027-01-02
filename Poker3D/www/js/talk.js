@@ -1464,9 +1464,10 @@ Phone.add({
     if (!D.fed) furnish(); let id = U ? U.id : now() - keepAt < 3600e3 ? keepId : '';      // 잠깐 내려놓았다 들면 보던 방 그대로
     const a = typeof arg === 'string' ? arg === lastArg && U ? null : { room: arg } : arg; lastArg = arg;
     if (a && a.room && !(a.n && used.has(a.n))) { if (a.n) used.add(a.n); id = a.room; }
+    if (window.Friends && Friends.on) Friends.watch(true);      // 톡을 보는 동안에도 친구 접속 상태를 읽는다(친구방과 같은 값)
     if (U) U.off(); mount(el, id === 'net' ? N ? id : '' : NAME[id] || isSeat(id) || isFr(id) ? id : '');
   },
-  close() { if (U) { keepId = U.id; keepAt = now(); U.off(); } if (saveT) write(); },
+  close() { { const p = document.getElementById('party'); if (window.Friends && Friends.on && (!p || p.hidden)) Friends.watch(false); } if (U) { keepId = U.id; keepAt = now(); U.off(); } if (saveT) write(); },
   back() { if (!U || U.wide || !U.id) return false; U.go(''); return true; },
   badge: unread,
 });
