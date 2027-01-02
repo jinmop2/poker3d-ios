@@ -56,7 +56,7 @@ function unlock() {                                      // 터치·클릭·키 
     try { const p = k.el.play(); if (p && p.then) p.then(() => done(true), () => {}); else done(true); } catch (e) {}
   }
 }
-const GESTURES = ['touchend', 'pointerup', 'click', 'keydown'];      // 계속 둔다: 멎은 음악을 다음 손길에서 다시 튼다
+const GESTURES = ['touchend', 'pointerup', 'click', 'keydown', 'p3dwake'];      // 계속 둔다: 멎은 음악을 다음 손길에서 다시 튼다
 for (const g of GESTURES) addEventListener(g, unlock, { capture: true, passive: true });
 
 function drop(t, secs) {

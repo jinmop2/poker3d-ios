@@ -824,7 +824,7 @@ function onVis() {
     else if (enabled) { const p = E.ctx.resume(); if (p && p.catch) p.catch(() => {}); }
   } catch (e) {}
 }
-const GESTURES = ['pointerdown', 'pointerup', 'mousedown', 'touchend', 'keydown', 'click'];
+const GESTURES = ['pointerdown', 'pointerup', 'mousedown', 'touchend', 'keydown', 'click', 'p3dwake'];      // p3dwake: 아이폰 앱은 손길 없이도 소리를 낼 수 있어 main.js 가 켜자마자 보낸다
 
 const Sfx = window.Sfx = {
   names: NAMES,

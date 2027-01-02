@@ -312,3 +312,5 @@ const hot = window.claude && window.claude.hot, begin = d => start(d && d.chips 
 const go = d => { let ran = false; const run = () => { if (!ran) { ran = true; Boot.to(0.74, 0.12, 5); painted(() => begin(d)); } }; try { Scene3D.preload().then(run, run); } catch (e) { run(); } };
 if (hot && hot.ready) hot.ready(go); else go(hot && hot.data);
 })();
+/* 아이폰 앱: 화면을 누르기 전에도 소리가 나게 소리 문맥을 먼저 깨운다(웹에서는 브라우저가 막으므로 하지 않는다) */
+if (window.webkit && webkit.messageHandlers && webkit.messageHandlers.haptic) { const poke = () => { try { if (window.Sfx && Sfx.init) Sfx.init(); dispatchEvent(new Event('p3dwake')); } catch (e) { /* 소리 없이 */ } }; for (const t of [0, 600, 1500, 3000, 6000]) setTimeout(poke, t); }
