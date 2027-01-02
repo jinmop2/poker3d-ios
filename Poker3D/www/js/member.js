@@ -7,7 +7,7 @@
 'use strict';
 const $ = id => document.getElementById(id), NM = 'p3d.name', SEEN = 'p3d.member';
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
-const clean = s => { const v = String(s == null ? '' : s).normalize('NFC').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 8); return v && Words.name(v) ? '손님' : v; };      // 금지어가 든 이름은 '손님'으로
+const clean = s => { const v = String(s == null ? '' : s).normalize('NFC').replace(/[^\uac00-\ud7a3A-Za-z0-9]/g, '').trim().slice(0, 8); return v && Words.name(v) ? '손님' : v; };      // 금지어가 든 이름은 '손님'으로
 const mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
 const btn = (t, cls, f) => { const b = mk('button', cls, t); b.type = 'button'; b.onclick = f; return b; };
 const KIND = { guest: '게스트', apple: 'Apple 계정', google: 'Google 계정' };
@@ -15,11 +15,12 @@ const C = () => window.Cloud && Cloud.on ? Cloud : null;
 let box = null, pill = null, el = {}, busy = false, note = '', sure = false, sureT = 0;
 
 const name = () => clean(store.get(NM) || '');
-function rename(v) {
+async function rename(v) {
   const why = v ? Words.name(v) : ''; if (why) { note = '닉네임: ' + why; v = ''; if (el.msg) el.msg.textContent = note; } else v = clean(v);
+  if (v && C() && window.Friends && Friends.claim) { const w = await Friends.claim(v); if (w) { note = '닉네임: ' + w; if (el.msg) el.msg.textContent = note; el.name.value = name() === v ? '' : name(); if (name() === v) store.set(NM, ''); tag(); return false; } }      // 남이 쓰는 닉네임
   store.set(NM, v); el.name.value = v;
   const p = $('partyName'); if (p && p.value !== v) { p.value = v; p.dispatchEvent(new Event('change')); }      // 친구랑 하기 창이 열려 있었다면 거기에도
-  if (C()) Cloud.push(); tag();
+  if (C()) Cloud.push(); tag(); return true;
 }
 /* 종이 한 장: 카지노 회원 가입 신청서처럼. 위에서부터 머리글 · 번호 · 조항 · 서명란(닉네임) · 날짜와 도장 · 서명 단추 */
 const RULES = ['칩은 놀이용이며 실제 돈과 바꿀 수 없다.', '회원의 닉네임·지갑·전적을 계정에 보관한다.', '탈퇴하면 보관한 것을 모두 지운다.', '딜러에게 친절할 것.'];
@@ -31,7 +32,7 @@ function build() {
   const hd = mk('header'); el.no = mk('span', 'no'); el.title = mk('h2'); hd.append(mk('small', 'house', 'POKER ROOM · MEMBERS'), el.title, el.no);
   el.rules = mk('ol', 'rules');
   const sign = mk('div', 'sign'), lb = mk('label', '', '닉네임 (서명)'); lb.htmlFor = 'memberName';
-  el.name = mk('input'); el.name.id = 'memberName'; el.name.type = 'text'; el.name.maxLength = 8; el.name.autocomplete = 'off'; el.name.placeholder = '8자까지'; el.name.value = name();
+  el.name = mk('input'); el.name.id = 'memberName'; el.name.type = 'text'; el.name.maxLength = 8; el.name.autocomplete = 'off'; el.name.placeholder = '한글·영어 8자까지'; el.name.value = name();
   el.name.onchange = () => rename(el.name.value);
   el.name.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') el.name.blur(); });
   sign.append(lb, el.name);
@@ -68,11 +69,11 @@ function draw() {
   el.no.textContent = signed ? 'No. ' + memberNo(u.uid) : 'No. ______';
   for (const i of c ? [0, 1, 2, 3] : [0, 3]) el.rules.appendChild(mk('li', '', RULES[i]));
   stamp(signed ? '가입 승인' : '', kind);
-  if (!c) { el.main.appendChild(btn('서명', 'btn ink', () => { rename(el.name.value); panel(false); })); el.msg.textContent = note; return; }
+  if (!c) { el.main.appendChild(btn('서명', 'btn ink', async () => { if (await rename(el.name.value)) panel(false); })); el.msg.textContent = note; return; }
   if (!signed) {
     if (c.can('apple')) { const b = btn('\uF8FF Apple로 로그인', 'btn apple', () => go('apple')); b.disabled = busy; el.main.appendChild(b); }
     if (c.can('google')) { const b = btn('Google로 로그인', 'btn google', () => go('google')); b.disabled = busy; el.main.appendChild(b); }
-    el.main.appendChild(btn('게스트로 입장', 'btn plain', () => { rename(el.name.value); panel(false); }));
+    el.main.appendChild(btn('게스트로 입장', 'btn plain', async () => { if (await rename(el.name.value)) panel(false); }));
     el.msg.textContent = note;
     el.main.appendChild(btn('개인정보 처리방침', 'btn plain', () => { location.href = 'https://poker3d-9172bc.web.app/privacy'; }));      // 앱에서는 사파리로 열린다
   } else {

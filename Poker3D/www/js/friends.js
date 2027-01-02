@@ -14,7 +14,7 @@ const FK = 'p3d.fc', LK = 'p3d.friends', NM = 'p3d.name', ABC = 'abcdefghjkmnpqr
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
 const C = () => window.Cloud && Cloud.on ? Cloud : null;
 const ok = c => typeof c === 'string' && c.length === 8 && /[a-z]/.test(c) && [...c].every(x => ABC.includes(x));
-const clean = s => { const v = String(s == null ? '' : s).normalize('NFC').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 8); return v && Words.name(v) ? '손님' : v || '손님'; };      // 금지어가 든 이름은 '손님'으로
+const clean = s => { const v = String(s == null ? '' : s).normalize('NFC').replace(/[^\uac00-\ud7a3A-Za-z0-9]/g, '').trim().slice(0, 8); return v && Words.name(v) ? '손님' : v || '손님'; };      // 금지어가 든 이름은 '손님'으로
 const show = c => (c.slice(0, 4) + '-' + c.slice(4)).toUpperCase();
 /* 받은 글에서 친구 코드를 찾는다(줄표·빈칸·대소문자는 가리지 않는다). 방 코드는 숫자뿐이라 걸리지 않는다 */
 function parse(text) {
@@ -39,7 +39,7 @@ function code() {
 const me = () => ({ k: 'me', nm: myName(), rc: room });
 function open() {
   const c = C(); if (!c) return Promise.resolve(false);
-  return opening || (opening = c.hub(code()).then(h => { if (!h) { opening = null; return false; } hub = h; ch = h('home'); ch.set(me()); ch.on(read); return true; }, () => { opening = null; return false; }));
+  return opening || (opening = c.hub(code()).then(h => { if (!h) { opening = null; return false; } hub = h; ch = h('home'); ch.set(me()); ch.on(read); { const n = store.get(NM); if (n) claim(n).then(w => { if (w && store.get(NM) === n) { store.set(NM, ''); fire(); } }); } return true; }, () => { opening = null; return false; }));
 }
 function read() {
   if (!ch) return; const rows = ch.list(), inv = [], ask = [];
@@ -90,6 +90,24 @@ function hang(c, o, ms) {
   cl.post(c, 'home', o); s.t = setInterval(() => { if (Date.now() > s.until || (o.k === 'inv' && room !== o.rc)) stop(); else cl.post(c, 'home', o); }, 8000);
   fire();
 }
+/* 닉네임 장부(서버 nm/<열쇠> = { u 계정, fc 친구 코드 }): 한 닉네임은 한 계정만 쓴다. 열쇠 = 소문자로 바꾼 글자마다 36진 세 자리
+ * claim(이름) → '' 내 것이 됨(또는 온라인이 아니라 못 물어봄) | 안 되는 까닭.   find(이름) → 그 사람의 친구 코드 | '' */
+const NK = 'p3d.nm', nkey = n => [...String(n).toLowerCase()].map(x => x.charCodeAt(0).toString(36).padStart(3, '0')).join('');
+async function claim(n) {
+  const c = C(); n = String(n || '').normalize('NFC').replace(/[^\uac00-\ud7a3A-Za-z0-9]/g, '').slice(0, 8); if (!c || !n) return '';
+  try {
+    await c.guest(); const u = c.user; if (!u) return '';
+    const k = nkey(n), r = await c.db('GET', 'nm/' + k); if (!r.ok) return '';
+    if (r.json && r.json.u && r.json.u !== u.uid) return '이미 쓰는 닉네임';
+    await c.db('PUT', 'fc/' + code(), u.uid);
+    const w = await c.db('PUT', 'nm/' + k, { u: u.uid, fc: code() }); if (!w.ok) { const again = await c.db('GET', 'nm/' + k); return again.ok && again.json && again.json.u !== u.uid ? '이미 쓰는 닉네임' : ''; }
+    const old = store.get(NK); if (old && old !== k && /^[a-z0-9]{3,24}$/.test(old)) c.db('DELETE', 'nm/' + old); store.set(NK, k); return '';
+  } catch (e) { return ''; }
+}
+async function find(n) {
+  const c = C(); n = String(n || '').normalize('NFC').replace(/[^\uac00-\ud7a3A-Za-z0-9]/g, '').slice(0, 8); if (!c || !n) return '';
+  try { const r = await c.db('GET', 'nm/' + nkey(n)); return r.ok && r.json && ok(r.json.fc) ? r.json.fc : ''; } catch (e) { return ''; }
+}
 function add(c, name) {
   if (!C()) return '온라인에서만 가능'; if (!ok(c)) return '친구 코드 8자'; if (c === code()) return '내 코드'; if (list.some(f => f.c === c)) return '이미 친구';
   if (list.length >= MAX) return '친구는 ' + MAX + '명까지';
@@ -111,7 +129,7 @@ return {
   get on() { return !!C(); }, get code() { return C() ? code() : ''; }, get rev() { return rev; }, show, parse,
   get list() { return list.map(f => Object.assign({ on: false, rc: '', sent: !!sent[f.c + 'inv'] }, stat[f.c], f)); },
   get invites() { return invites.filter(i => i.rc !== room); }, get asks() { return asks.slice(); }, get recent() { return recent.slice(); },
-  add, remove, invite, met, watch, change(f) { fns.push(f); }, get rc() { return room; },
+  add, remove, invite, met, watch, claim, find, change(f) { fns.push(f); }, get rc() { return room; },
   room(c) { c = typeof c === 'string' ? c : ''; if (c === room) return; room = c; if (ch) ch.set(me()); if (shown && shown === room) banner(null); read.key = ''; read(); },
   rename() { if (ch) ch.set(me()); },
   state() { return mine || list.length ? { c: mine, l: list } : undefined; },

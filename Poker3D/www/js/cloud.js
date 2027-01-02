@@ -108,7 +108,7 @@ async function remove() {
     if (got.code) await req('POST', (CF.auth || 'https://identitytoolkit.googleapis.com') + '/v2/accounts:revokeToken' + KEYQ, { providerId: 'apple.com', tokenType: 'CODE', token: got.code, idToken: t });
   }
   await req('DELETE', dbUrl('u/' + A.uid, t));
-  await req('DELETE', dbUrl('rank/' + A.uid, t)); { const fc = store.get('p3d.fc'); if (/^[a-z0-9]{8}$/.test(fc || '')) await req('DELETE', dbUrl('fc/' + fc, t)); }      // 순위 줄과 친구 코드의 주인 표시도 지운다
+  await req('DELETE', dbUrl('rank/' + A.uid, t)); { const fc = store.get('p3d.fc'); if (/^[a-z0-9]{8}$/.test(fc || '')) await req('DELETE', dbUrl('fc/' + fc, t)); } { const nk = store.get('p3d.nm'); if (/^[a-z0-9]{3,24}$/.test(nk || '')) { await req('DELETE', dbUrl('nm/' + nk, t)); store.set('p3d.nm', ''); } }      // 순위 줄과 친구 코드의 주인 표시도 지운다
   const r = await req('POST', AUTH + 'delete' + KEYQ, { idToken: t });
   if (!r.ok && /CREDENTIAL_TOO_OLD|TOKEN_EXPIRED/.test(errOf(r))) return '다시 로그인한 뒤 삭제';
   if (!r.ok) return r.status ? '삭제 안 됨' : '인터넷 연결 확인';

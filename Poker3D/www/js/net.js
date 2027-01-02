@@ -23,7 +23,7 @@ const G = () => window.Game;
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
 const int = (v, a, b) => Number.isInteger(v) && v >= a && v <= b, card = v => int(v, 0, 51);
 const wash = (s, no, n) => String(s == null ? '' : s).normalize('NFC').replace(no, '').trim().slice(0, n);
-const clean = s => { const v = wash(s, /[^\p{L}\p{N} ._-]/gu, 8); return v && !Words.name(v) ? v : '손님'; };      // 금지어가 든 이름은 '손님'으로
+const clean = s => { const v = wash(s, /[^\uac00-\ud7a3A-Za-z0-9]/g, 8); return v && !Words.name(v) ? v : '손님'; };      // 금지어가 든 이름은 '손님'으로
 /* 채팅 글: 이름과 같이 씻되 문장 부호와 그림 글자는 남긴다(줄바꿈·보이지 않는 글자·방향을 바꾸는 글자는 버린다). 끝에서 그림 글자가 반으로 잘리면 뗀다 */
 const TALK = 120, HOLD = 12000, line = s => Words.mask(wash(String(s == null ? '' : s).replace(/\s+/g, ' '), /[^\p{L}\p{N}\p{P}\p{S} \u200d\ufe0f]/gu, TALK).replace(/[\ud800-\udbff]$/, ''));      // 금지어는 가린다(보낼 때도 받을 때도)
 /* 같은 이름이 둘이면 뒤에 번호를 붙인다(이름을 안 적으면 모두 '손님'이다) */
@@ -539,8 +539,8 @@ function build() {
   box = mk('section', 'sheet'); box.id = 'party'; box.hidden = true; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', '친구랑 하기');
   const hd = mk('header'), x = btn('', 'x', () => panel(false)); x.setAttribute('aria-label', '닫기'); hd.append(mk('h2', '', '친구랑 하기'), x);
   const body = mk('div', 'body'), row = mk('div', 'row'), lb = mk('label', 'lb', '내 이름'); lb.htmlFor = 'partyName';
-  el.name = mk('input'); el.name.id = 'partyName'; el.name.type = 'text'; el.name.maxLength = 8; el.name.autocomplete = 'off'; el.name.placeholder = '8자까지'; el.name.value = store.get(NM) || '';
-  el.name.onchange = () => { const why = el.name.value ? Words.name(el.name.value) : ''; if (why) { note = '닉네임: ' + why; el.name.value = ''; setTimeout(draw, 0); } el.name.value = el.name.value ? clean(el.name.value) : ''; store.set(NM, el.name.value); if (S) { publish(); advertise(); } if (fr()) Friends.rename(); };
+  el.name = mk('input'); el.name.id = 'partyName'; el.name.type = 'text'; el.name.maxLength = 8; el.name.autocomplete = 'off'; el.name.placeholder = '한글·영어 8자까지'; el.name.value = store.get(NM) || '';
+  el.name.onchange = () => { const why = el.name.value ? Words.name(el.name.value) : ''; if (why) { note = '닉네임: ' + why; el.name.value = ''; setTimeout(draw, 0); } el.name.value = el.name.value ? clean(el.name.value) : ''; const v = el.name.value, go = () => { store.set(NM, el.name.value); if (S) { publish(); advertise(); } if (fr()) Friends.rename(); }; if (v && fr() && Friends.claim) Friends.claim(v).then(w => { if (w && el.name.value === v) { note = '닉네임: ' + w; el.name.value = ''; draw(); note = ''; } go(); }); else go(); };
   if (window.Friends) Friends.change(() => { el.key = ''; draw(); });
   el.name.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') el.name.blur(); });
   row.append(lb, el.name); el.main = mk('div'); el.msg = mk('p', 'info'); el.msg.setAttribute('role', 'status');
@@ -637,10 +637,10 @@ function friendRows(inRoom) {
   el.main.appendChild(mk('h3', 'sub', '친구 추가'));
   row('내 코드 ', '', btn('보내기', 'btn', () => Cloud.share('일인칭 3D 포커 · 내 친구 코드 ' + F.show(F.code))), 'code fc').firstChild.appendChild(mk('b', '', F.show(F.code)));
   if (!el.fcode) {
-    el.fcode = mk('input', 'code'); el.fcode.type = 'text'; el.fcode.maxLength = 40; el.fcode.autocomplete = 'off'; el.fcode.autocapitalize = 'characters'; el.fcode.spellcheck = false; el.fcode.placeholder = '친구 코드'; el.fcode.setAttribute('aria-label', '친구 코드');
+    el.fcode = mk('input', 'code'); el.fcode.type = 'text'; el.fcode.maxLength = 40; el.fcode.autocomplete = 'off'; el.fcode.autocapitalize = 'off'; el.fcode.spellcheck = false; el.fcode.placeholder = '닉네임 또는 친구 코드'; el.fcode.setAttribute('aria-label', '닉네임 또는 친구 코드');
     el.fcode.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') el.fcode.blur(); });
   }
-  const r = mk('div', 'row'); r.append(el.fcode, btn('친구 추가', 'btn', () => { const c = F.parse(el.fcode.value) || el.fcode.value.toLowerCase().replace(/[^a-z0-9]/g, ''); const why = F.add(c); note = why || '친구 추가됨'; if (!why) el.fcode.value = ''; el.key = ''; draw(); note = ''; }));
+  const r = mk('div', 'row'); r.append(el.fcode, btn('친구 추가', 'btn', async () => { const t = el.fcode.value.trim(); let c = t ? await F.find(t) : '', nm = c ? t : ''; if (!c) c = F.parse(t); if (!c && t) { note = '그런 닉네임 없음'; el.key = ''; draw(); note = ''; return; } const why = F.add(c, nm || undefined); note = why || '친구 추가됨'; if (!why) el.fcode.value = ''; el.key = ''; draw(); note = ''; }));
   el.main.appendChild(r);
   if (l.length) el.main.appendChild(btn(el.edit ? '관리 끝' : '친구 관리', 'btn', () => { el.edit = !el.edit; el.key = ''; draw(); }));
 }

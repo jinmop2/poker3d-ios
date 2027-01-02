@@ -52,6 +52,16 @@ function set(l) { if (!LANGS[l]) return; lang = l; try { localStorage.setItem(KE
 function add(l, d, r) { dicts[l] = d; rules[l] = (r || []).map(x => [new RegExp(x[0], 'g'), x[1]]); if (l === lang) apply(); }
 fetchDict(lang);
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', apply); else apply();
+/* 설정 › 게임 맨 아래의 언어 줄 */
+function row() {
+  const at = document.querySelector('#pane-game .rows'); if (!at || document.getElementById('rowLang')) return;
+  const r = document.createElement('div'), lb = document.createElement('span'), seg = document.createElement('div'); r.className = 'row col'; r.id = 'rowLang'; lb.className = 'lb'; lb.id = 'lLang'; lb.textContent = '언어';
+  seg.className = 'seg'; seg.setAttribute('role', 'radiogroup'); seg.setAttribute('aria-labelledby', 'lLang');
+  const mark = () => { for (const b of seg.children) b.setAttribute('aria-checked', b.dataset.k === lang ? 'true' : 'false'); };
+  for (const k in LANGS) { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'radio'); b.dataset.raw = '1'; b.dataset.k = k; b.textContent = LANGS[k]; b.onclick = () => set(k); seg.appendChild(b); }
+  r.append(lb, seg); at.appendChild(r); mark(); fns.push(mark);
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', row); else row();
 return { LANGS, get lang() { return lang; }, set, add, t, on(f) { fns.push(f); } };
 })();
 window.I18n = I18n;

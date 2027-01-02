@@ -163,11 +163,6 @@ function drawMenu() {
     n.onclick = () => { if (at(st.id) && !wanted && !next) return menu(false); request(st.id); if (armed) drawMenu(); else menu(false); };
     el.menu.appendChild(n);
   }
-  {                                                             // 친구와 같은 테이블(net.js)
-    const n = document.createElement('button'), a = document.createElement('b'), s = document.createElement('small');
-    n.type = 'button'; n.dataset.id = 'party'; a.textContent = '친구랑 하기'; s.textContent = Net.on || Net.want ? (Net.role === 'host' ? '내가 연 방' : '친구 방') : tour ? '토너먼트 끝난 뒤에 가능' : ''; n.disabled = tour;
-    n.append(a, s); n.onclick = () => { menu(false); Net.panel(); }; el.menu.appendChild(n);
-  }
   if (window.Member) {                                          // 닉네임 · 로그인(member.js)
     const n = document.createElement('button'), a = document.createElement('b'), s = document.createElement('small'), u = window.Cloud && Cloud.on ? Cloud.user : null;
     n.type = 'button'; n.dataset.id = 'member'; a.textContent = '회원'; s.textContent = window.Cloud && Cloud.on ? (u && u.kind === 'apple' ? 'Apple 계정' : u && u.kind === 'google' ? 'Google 계정' : '게스트') : '닉네임';
@@ -359,8 +354,8 @@ const Lounge = window.Lounge = {
     el = { money: $('bjMoney'), chips: $('bjChips'), bet: $('bjBet'), betL: $('bjBetL'), note: $('bjNote'), acts: $('bjActs'), back: $('bjBack'), go: $('bjGo'), menu: $('gameMenu'), say: tag('say low') };
     el.money.style.transition = 'opacity .2s';
     el.back.onclick = () => { const st = here && byId(here); if (!st || !st.back || leaving || !st.back()) leave(); }; const atCage = () => at('cage') && !home;
-    el.go.onclick = () => atCage() ? Net.panel() : request('cage');      // 위쪽 단추는 카운터로 가는 단추 하나다(게임은 카운터에서 바꾼다). 카운터에서는 폰이 없으니 '친구랑 하기'
-    setInterval(() => { document.body.classList.toggle('cage', atCage()); const t = atCage() ? '친구랑 하기' : '카운터'; if (el.go.textContent !== t && !/[^\uac00-\ud7a3 ]/.test(t)) { if (el.go.dataset.t !== t) { el.go.dataset.t = t; el.go.textContent = t; } } }, 300);
+    el.go.onclick = () => { if (!atCage()) request('cage'); };      // 위쪽 단추는 카운터로 가는 단추 하나다(게임은 카운터에서 바꾼다). 카운터에서는 폰이 없으니 '친구랑 하기'
+    setInterval(() => { document.body.classList.toggle('cage', atCage()); }, 300);
     for (const st of stations) { if (st.init) st.init(); if (st.prep) st.prep(); }
     addEventListener('resize', () => { if (here) reserve(); });
     P3D.onFrame(frame);
