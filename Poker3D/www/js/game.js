@@ -1391,7 +1391,7 @@ function shotClock(Lg) {
       if (left <= COUNT && left > 0) { Dealer.say(String(left), 900); Sfx.play('tick', { gain: 0.5 }); try { if (navigator.vibrate && !P3D.reduced) navigator.vibrate(12); } catch (e) {} }
       if (left <= 0) {
         const a = { type: Lg.toCall > 0 ? 'fold' : 'check' };
-        logLine('시간 초과 · ' + (a.type === 'fold' ? '폴드' : '체크'), 'me'); toast('시간 초과 · ' + (a.type === 'fold' ? '폴드' : '체크'));
+        
         if (G.pending) G.pending(a);
         return;
       }

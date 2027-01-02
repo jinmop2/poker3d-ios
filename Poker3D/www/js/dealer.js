@@ -1223,8 +1223,18 @@ async function gather(h, cl, deckReady) {
     const push = Actors.pushIn && Actors.pushIn(cl.owner, cs, 0.13);
     if (push) { cl.ready = null; await upTo(push, 6000); return await gather(h, cl, deckReady); }
   }
+  if (!ok && cl.kind !== 'board' && !plain()) { using[h]++; try { await drawIn(h, cs, cx, cz); cs.forEach(m => { if (!m.userData.disposed) stick(m, h, { a: A_TIP }); }); ok = true; } finally { using[h]--; } }
   if (!ok) { if (cl.kind === 'board') boardOn = false; unbrace(h); await Promise.all(cs.map((m, i) => flyToDeck(m, i))); return; }
   await toDeck(h, cs, a, TT, deckReady, cl.kind === 'board');
+}
+/* 손이 닿지 않는 카드(올인 쇼다운의 보드 아랫줄 같은 데): 뻗을 수 있는 데까지 손을 뻗고, 카드는 그 손끝 밑으로 끌려온다(혼자 덱까지 날아가지 않는다) */
+async function drawIn(h, cs, cx, cz) {
+  fig.lookAt(v3.set(cx, TOP, cz)); fwdEst(h, cx, cz, tipF); brace(h, cx, cz);
+  await fig.reach(h, new V3(cx - tipF.x * A_TIP, TOP + 0.006, cz - tipF.z * A_TIP), HS(420), { grip: 'flat', pitch: TIP_PITCH, lift: 0.04 });
+  fwdNow(h, tipF); fig.hand(h).getWorldPosition(v1);
+  const dx = v1.x + tipF.x * A_TIP - cx, dz = v1.z + tipF.z * A_TIP - cz, d = Math.hypot(dx, dz); cs = cs.filter(m => !m.userData.disposed);
+  if (d > 0.008) { Sfx.play('cardSlide', { pos: v1, ms: 200, vol: 0.35 }); await Promise.all(cs.map(m => tween(m, { x: m.position.x + dx, y: m.position.y, z: m.position.z + dz, rx: m.rotation.x, ry: m.rotation.y, s: m.scale.x }, clamp(110 + 700 * d, 130, 300)))); }
+  return d;
 }
 /* 손 h 에 붙은 카드를 들어 올려 엎으면서 덱 위에 얹는다 */
 async function toDeck(h, cs, a, TT, deckReady, board) {
@@ -2115,8 +2125,9 @@ async function muckFull(list, tos, h0, owner, again, e) {
         return await muckFull(list, tos, x * SG > 0 ? SH : WH, owner, true);
       }
     }
+    if (!ok && !plain()) { if (!h) { h = h0; using[h]++; used = true; } await drawIn(h, cs.filter(own), cx, cz); ok = true; }      // 닿지 않는다: 끝까지 뻗은 손끝으로 끌어온다
     if (!ok) {
-      /* 닿지 않는다: 예전처럼 카드가 미끄러져 온다 */
+      /* 몸짓 없이: 카드가 미끄러져 온다 */
       await Promise.all(cs.filter(own).map((m, i) => { const to = goal.get(m), D = Math.hypot(m.position.x - to.x, m.position.z - to.z); return fly(m, to, 330 + 320 * D + i * 70, { turns: 0, slide: 0.07, flip: true }).done; }));
       return;
     }
