@@ -327,7 +327,11 @@ const Net = window.Net = {
   /* 새 판 직전. 방장: 들어오고 나간 사람을 자리에 반영. 참가자: 방장의 H 를 받아 자리·칩을 맞추고 Engine.Hand 에 줄 고정값을 돌려준다 */
   async prep() {
     check(); const g = G(), X = g._net;
-    if (S.role === 'host' && !S.go) { draw(); publish(); await until(() => S.go ? true : undefined); check(); }      // 방장이 '게임 시작'을 누를 때까지 판을 돌리지 않는다
+    while (S.role === 'host' && !S.go) {
+      draw(); publish(); await until(() => S.go || S.move !== undefined ? true : undefined); check();
+      const k = S.move; delete S.move;      // 시작 전에는 방장도 빈자리로 옮길 수 있다
+      if (int(k, 0, P3D.seats.length - 1) && k !== P3D.place && !Object.values(S.pick).includes(k)) { g.opts.chair = k; await g.reseat(false, false); check(); }
+    }      // 방장이 '게임 시작'을 누를 때까지 판을 돌리지 않는다
     if (S.role === 'host') {
       const T = S.table, live = guests(), me = P3D.place;
       if (T[me].kind !== 'me') { const o = T.findIndex(t => t.kind === 'me'), k = T[o]; T[o] = T[me]; T[me] = k; }
@@ -643,8 +647,8 @@ function seatRows() {
   P3D.PLACES[L.n].forEach((pl, k) => {
     const a = pl.angle * Math.PI / 180, who = k === L.h ? (host ? '나' : hp ? clean(hp.s.nm) : '방장') : by[k] ? (by[k] === me ? '나' : nameOf[by[k]] || '친구') : '', b = mk('button'), t = mk('span', '', who || '앉기'), no = mk('small', '', String(P3D.seatNo(k, L.n)));
     b.type = 'button'; if (who && who !== '나' && who !== '방장' && who !== '친구') t.dataset.raw = '1'; b.append(t, no); b.setAttribute('aria-pressed', k === mine); b.classList.toggle('free', !who);
-    b.disabled = host || (!!who && k !== mine); b.style.left = (50 + Math.cos(a) * 41) + '%'; b.style.top = (50 + Math.sin(a) * 38) + '%';
-    b.onclick = () => { try { send({ t: 'c', k: k === mine ? -1 : k }); } catch (e) {} };
+    b.disabled = host ? !!who || !!L.g : (!!who && k !== mine); b.style.left = (50 + Math.cos(a) * 41) + '%'; b.style.top = (50 + Math.sin(a) * 38) + '%';
+    b.onclick = () => { if (host) { S.move = k; wake(); return; } try { send({ t: 'c', k: k === mine ? -1 : k }); } catch (e) {} };
     m.appendChild(b);
   });
   el.main.appendChild(m);
