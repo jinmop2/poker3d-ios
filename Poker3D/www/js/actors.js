@@ -1786,6 +1786,10 @@ function overOwn(st, on) {
   st.fig.avoid(h > 0.03 ? { x: g.position.x, z: g.position.z, r, h } : null);
 }
 /* 내 기둥들이 제 칸에서 min 보다 멀리 벗어나 있나 → 칸에 맞출 때의 움직임(Chips.gridPlan) | null */
+function settleMine(st, t) {
+  const g = st.p.stackGroup; if (t < 600 && Chips.busy(g)) { setTimeout(() => settleMine(st, t + 40), 40); return; }
+  const G = spread(st, 0.001); if (G) Chips.squeeze(g, G, 140); st.wide = false;
+}
 function spread(st, min) { const G = Chips.gridPlan(st.p.stackGroup); return G && G.far > min ? G : null; }
 /* 손가락이 들어갈 틈을 두고 놓느라 칸에서 조금씩 벗어난 내 기둥들을 두 손날로 양옆에서 모아 칸에 딱 맞춘다. 왼손이 설 데(카드 자리)에 내 카드가 놓여 있으면 다음 틈에 한다 */
 async function gatherUp(k, hd) {
@@ -2154,7 +2158,7 @@ const Actors = window.Actors = {
     st.actAt = -1; if (st.self) overOwn(st, true);      // 칩을 내든 두드리든 접든, 내 팔뚝은 내 높은 기둥 위로 지나간다(손이 돌아올 때까지 켜 둔다)
     if (r.type === 'fold' || r.type === 'muck') return actFold(st, r.type === 'muck');
     if (r.type === 'check') return actCheck(st);
-    if (st.self) return actChips(st, r).then(() => { st.wide = true; });
+    if (st.self) return actChips(st, r).then(() => { settleMine(st, 0); });      // 내 칩은 낸 자리에서 바로 제 칸에 선다(나중에 테이블링할 때 혼자 모이지 않는다)
     return actChips(st, r);
   },
   think(p, d) {
