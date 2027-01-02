@@ -435,6 +435,10 @@ body.myturn #actions .btn:nth-of-type(3){animation-delay:.08s}
   #settings.pick :is(#lChair small,#stakeNote){display:none}#settings.pick #seatMap{height:clamp(170px,calc(100vh - 358px - var(--st) - var(--sb)),216px)}
 }
 #seatMap{position:relative;height:216px;margin:2px 0}
+.seatmap{position:relative;height:216px;margin:8px 0 2px}.seatmap .felt{position:absolute;left:15%;right:15%;top:21%;bottom:21%;border-radius:50%;background:#1f6b45;border:7px solid #4a2c1a}.seatmap .dl{position:absolute;left:50%;top:5%;transform:translateX(-50%);font:600 12.5px/1 var(--body);color:var(--muted)}
+#party .seatmap button{position:absolute;transform:translate(-50%,-50%);width:58px;min-height:var(--tap);margin:0;padding:0 2px;border:1px solid var(--line2);border-radius:22px;background:#241b16;color:var(--ivory);font-size:13px;line-height:1.15;cursor:pointer;overflow:hidden}
+#party .seatmap button span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#party .seatmap button small{display:block;font-size:11px;font-weight:400;opacity:.72}
+#party .seatmap button.free{border-style:dashed;color:var(--muted)}#party .seatmap button:disabled{opacity:1;cursor:default}#party .seatmap button[aria-pressed="true"]{background:var(--brass);border-color:var(--brass);color:#1b1512;font-weight:700}
 #seatMap .felt{position:absolute;left:15%;right:15%;top:21%;bottom:21%;border-radius:50%;background:#1f6b45;border:7px solid #4a2c1a}
 #seatMap .dl{position:absolute;left:50%;top:5%;transform:translateX(-50%);font:600 12.5px/1 var(--body);color:var(--muted)}
 #seatMap button{position:absolute;transform:translate(-50%,-50%);width:50px;height:var(--tap);padding:0;border:1px solid var(--line2);border-radius:22px;background:#241b16;color:var(--ivory);font-size:13px;line-height:1.15;cursor:pointer}

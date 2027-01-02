@@ -146,6 +146,7 @@ function publish() {
   if (!S || !S.chan) return;
   const base = { v: 1, nm: myName(), pk: b64(myKeys().publicKey), z: document.hidden ? 1 : 0 };      // z: 화면을 꺼 두었다(판이 멈춰 있다)
   if (S.role === 'host' && S.mode && S.mode !== 'std') base.gm = S.mode;      // gm: 방의 모드
+  if (S.role === 'host') base.lb = lobbyOf();                    // lb: 누가 어느 자리를 골랐나, 시작했나
   if (S.hurry) base.f = S.hurry;                                 // f: '빨리 넘기기'를 누른 판
   if (net && fr()) base.fc = Friends.code;                       // fc: 내 친구 코드(온라인 방에서만)
   if (S.role === 'host') {
@@ -207,6 +208,21 @@ function send(m) {
 const gone = peer => { const k = S.track[peer]; return !!k && k.ack < S.seq && Date.now() - k.at > LATE + 1000; };
 /* 새로고침하고 다시 들어온 사람: 열쇠가 같고 그 열쇠의 주인임을 보인 새 번호. 전 번호가 소식을 받지 않으면 그 자리를 잇는다 */
 const twin = (peer, pk) => { const k = S.track[peer]; return k && k.ack >= S.seq ? undefined : guests().find(p => p.peer !== peer && p.s.pk === pk && sealed(p)); };
+/* 자리 고르기(방장이 적어 둔다): 친구가 누른 의자. 남이 앉았거나 고른 자리, 방장 자리, 정한 인원을 넘는 것은 받지 않는다. 의자가 아니면 대기로 */
+function pickSeat(peer, k) {
+  const n = P3D.seats.length, T = S.table;
+  if (!int(k, 0, n - 1)) { if (!(T && T.some(t => t.kind === 'peer' && t.peer === peer))) delete S.pick[peer]; return; }
+  if (k === P3D.place || Object.keys(S.pick).some(q => q !== peer && S.pick[q] === k) || T && T[k] && T[k].kind === 'peer' && T[k].peer !== peer) return;
+  if (!(peer in S.pick) && Object.keys(S.pick).length + 1 >= (S.cap || n)) return;
+  S.pick[peer] = k;
+}
+/* 방의 자리 그림에 쓸 것: { n 의자 수, g 시작했나, h 방장 의자, c 인원, s [[의자, 번호]…] } */
+function lobbyOf() {
+  if (!S) return null;
+  if (S.role === 'host') { const live = guests(); for (const q in S.pick) if (!live.some(p => p.peer === q) || S.pick[q] === P3D.place) delete S.pick[q]; return { n: P3D.seats.length, g: S.go ? 1 : 0, h: P3D.place, c: S.cap || P3D.seats.length, s: Object.entries(S.pick).map(([p, k]) => [k, p]) }; }
+  const h = hostPeer(), o = h && h.s.lb; if (!o || (o.n !== 5 && o.n !== 9) || !int(o.h, 0, o.n - 1) || !Array.isArray(o.s) || o.s.length > 9 || !o.s.every(x => Array.isArray(x) && int(x[0], 0, o.n - 1) && typeof x[1] === 'string' && x[1].length < 80)) return null;
+  return { n: o.n, g: o.g ? 1 : 0, h: o.h, c: int(o.c, 2, 9) ? o.c : o.n, s: o.s };
+}
 function receive() {
   if (!S || S.ended) return;
   if (S.role === 'host') {
@@ -214,7 +230,7 @@ function receive() {
     for (const p of live) for (const e of Array.isArray(p.s.o) ? p.s.o : []) {
       if (!Array.isArray(e) || !int(e[0], 1, 1e9) || !e[1] || e[0] <= (S.seen[p.peer] || 0)) continue;
       S.seen[p.peer] = e[0]; ch = true; const m = e[1];
-      if (m.t === 'c') S.ask[p.peer] = m.k; else { const q = S.box[p.peer] = S.box[p.peer] || []; q.push(m); if (q.length > 30) q.shift(); }
+      if (m.t === 'c') { S.ask[p.peer] = m.k; pickSeat(p.peer, m.k); setTimeout(draw, 0); } else { const q = S.box[p.peer] = S.box[p.peer] || []; q.push(m); if (q.length > 30) q.shift(); }
     }
     for (const k in S.seen) if (!live.some(p => p.peer === k)) delete S.seen[k];
     for (const p of live) if (S.hurry !== G().handNo && p.s.f === G().handNo) { S.hurry = p.s.f; ch = true; }      // 누가 눌렀다: 모두에게 알린다
@@ -310,6 +326,7 @@ const Net = window.Net = {
   /* 새 판 직전. 방장: 들어오고 나간 사람을 자리에 반영. 참가자: 방장의 H 를 받아 자리·칩을 맞추고 Engine.Hand 에 줄 고정값을 돌려준다 */
   async prep() {
     check(); const g = G(), X = g._net;
+    if (S.role === 'host' && !S.go) { draw(); publish(); await until(() => S.go ? true : undefined); check(); }      // 방장이 '게임 시작'을 누를 때까지 판을 돌리지 않는다
     if (S.role === 'host') {
       const T = S.table, live = guests(), me = P3D.place;
       if (T[me].kind !== 'me') { const o = T.findIndex(t => t.kind === 'me'), k = T[o]; T[o] = T[me]; T[me] = k; }
@@ -329,12 +346,12 @@ const Net = window.Net = {
           if (!dup.ok && sealed(p)) { Object.assign(dup, { peer: p.peer, ok: true, name }); if (S.bank[p.s.pk] > 0) dup.chips = S.bank[p.s.pk]; }
           continue;
         }
-        const sat = S.sat.indexOf(p.s.pk), free = empty(sat) ? sat : T.map((t, i) => i).filter(empty).sort((a, b) => Math.abs(a - T.length / 2) - Math.abs(b - T.length / 2))[0];
+        const sat = S.sat.indexOf(p.s.pk), pick = S.pick[p.peer], free = int(pick, 0, T.length - 1) ? (empty(pick) ? pick : undefined) : empty(sat) ? sat : undefined;      // 고른 자리(다시 연 방이면 앉던 자리). 안 고른 사람은 대기
         if (free === undefined || T.filter(t => t.kind === 'me' || t.kind === 'peer').length >= (S.cap || T.length)) continue;      // 자리가 없거나 정한 인원이 찼다
         /* 맡겨 둔 칩과 앉던 자리는 그 열쇠의 주인임을 보인 사람에게만 돌려준다. 증명이 아직 오는 중이면 한 판 기다린다(증명을 모르는 옛 버전은 새로 받는다) */
         const ok = sealed(p), k = S.track[p.peer];
         if (!ok && S.bank[p.s.pk] > 0 && !(k && Date.now() - k.t0 > 6000)) continue;
-        T[free] = { kind: 'peer', peer: p.peer, pk: p.s.pk, key: pk, name, ok, chips: ok && S.bank[p.s.pk] || BUY };
+        T[free] = { kind: 'peer', peer: p.peer, pk: p.s.pk, key: pk, name, ok, chips: ok && S.bank[p.s.pk] || BUY }; S.pick[p.peer] = free;
         g.logLine(name + ' 참가', 'h'); g.toast(name + ' 참가');
       }
       const alone = T.filter(t => t.kind === 'me' || t.kind === 'peer').length < 2;
@@ -352,7 +369,7 @@ const Net = window.Net = {
       const m = await next('H'), T = m.tb, n = m.n;
       if ((n !== 5 && n !== 9) || !Array.isArray(T) || T.length !== n || !T.every(t => Array.isArray(t) && int(t[0], 0, 2) && int(t[2], 0, MAXC)) || ![m.d, m.s, m.b].every(v => int(v, 0, n - 1)) || !int(m.sb, 1, 1e8) || !int(m.bb, 1, 1e8) || !int(m.no, 1, 1e6)) throw abort('desync');
       const me = S.chan.me(), c = T.findIndex(t => t[0] === 1 && t[3] === me);
-      if (c < 0) { note = '빈자리 기다리는 중'; draw(); continue; }
+      if (c < 0) { note = ''; draw(); continue; }
       note = ''; mark(); S.nick = {}; for (const t of T) if (t[0] === 1 && typeof t[3] === 'string') S.nick[t[3]] = clean(t[1]);
       const first = !S.seated; S.seated = true;
       if (n !== P3D.seats.length || c !== P3D.place) { g.opts.seats = n; g.opts.chair = c; await g.reseat(false, first); }
@@ -522,7 +539,7 @@ async function start(role, ep, old) {
   if (g.tourney.on || g.ticket) { note = '토너먼트 끝난 뒤에 가능'; draw(); return; }
   Net.busy = true; note = '연결하는 중'; draw();
   let chan; try { chan = await open('g' + ep); } catch (e) { note = '연결 안 됨 · 잠시 뒤 다시'; Net.busy = false; draw(); return; }
-  S = { role, ep, chan, old, seq: old ? old.seq + 1000 : 0, out: [], seen: {}, track: {}, box: {}, ask: {}, inbox: [], last: -1, gap: true, waits: new Set(), ended: '', table: null, bank: old ? old.bank : {}, bots: old ? !!old.bots : SET.bots, cap: old && int(old.cap, 2, 9) ? old.cap : SET.cap, mode: old ? (MODES[old.mode] ? old.mode : 'std') : SET.mode, bs: old ? '' : SET.blinds, hostAt: Date.now(), nLive: -1, tk: [], tkNo: 0, tkAt: 0, tkT: 0, nick: {}, heard: new Set(), pace: {}, crowd: '' };
+  S = { role, ep, chan, old, seq: old ? old.seq + 1000 : 0, out: [], seen: {}, track: {}, box: {}, ask: {}, pick: {}, go: !!old, inbox: [], last: -1, gap: true, waits: new Set(), ended: '', table: null, bank: old ? old.bank : {}, bots: old ? !!old.bots : SET.bots, cap: old && int(old.cap, 2, 9) ? old.cap : SET.cap, mode: old ? (MODES[old.mode] ? old.mode : 'std') : SET.mode, bs: old ? '' : SET.blinds, hostAt: Date.now(), nLive: -1, tk: [], tkNo: 0, tkAt: 0, tkT: 0, nick: {}, heard: new Set(), pace: {}, crowd: '' };
   want = role; Net.busy = false; note = ''; if (role === 'guest') mark(); publish(); chan.on(receive);
   if (g.opts.mode === 'tourney') g.choose('cash');
   /* 지금 하던 것을 마무리하고 옮긴다: 다른 게임이면 일어나고, 판 도중이면 폴드하고, 쉬는 중이면 바로 */
@@ -578,7 +595,7 @@ function draw() {
   if (!box || box.hidden) return;
   const rooms = lobby ? lobby.list().map(p => p.s && p.s.host).filter(h => h && /^[a-z0-9]{4,20}$/.test(h.ep) && int(h.n, 2, 9) && int(h.c, 1, 9)) : [];
   const who = S && S.role === 'host' ? guests().map(p => clean(p.s.nm)) : [], h = S && S.role === 'guest' ? hostPeer() : null, crowd = S && !S.ended && fr() ? mates().map(p => p.s.fc).join() : '';
-  const key = JSON.stringify([!!el.setup, !!lobby, !!tried, el.fail, S && S.role, S && S.ended, want, S && S.bots, rooms, who, h && h.s.nm, note, Net.busy, sure, net && net.code, !!cloud(), fr() && Friends.rev, el.edit, crowd]); if (key === el.key) return;
+  const key = JSON.stringify([!!el.setup, !!lobby, !!tried, el.fail, S && S.role, S && S.ended, want, S && S.bots, rooms, who, h && h.s.nm, note, Net.busy, sure, net && net.code, !!cloud(), fr() && Friends.rev, el.edit, crowd, S && !S.ended && [lobbyOf(), mates().map(p => [p.peer, p.s.nm])]]); if (key === el.key) return;
   if ((el.code && document.activeElement === el.code) || (el.fcode && document.activeElement === el.fcode)) return;      // 코드를 적는 중에는 다시 그리지 않는다(자판이 내려간다)
   el.key = key;
   el.main.textContent = '';
@@ -586,18 +603,19 @@ function draw() {
   const line = (t, s, b) => { const r = mk('div', 'row'), l = mk('span', 'lb', t); if (s) l.appendChild(mk('small', '', s)); r.appendChild(l); if (b) r.appendChild(b); el.main.appendChild(r); };
   if (S && !S.ended) {
     if (S.role === 'host') {
-      line('내가 연 방', who.length ? '함께: ' + who.join(', ') : '친구 없음');
+      line('내가 연 방', who.length ? '함께: ' + who.join(', ') : '친구 없음'); seatRows();
+      if (!S.go) el.main.appendChild(btn('게임 시작', 'btn next', () => { S.go = true; wake(); publish(); draw(); }));
       if (net) codeLine(btn('보내기', 'btn', () => Cloud.share('일인칭 3D 포커 · 방 코드 ' + net.code + (fr() ? ' · 내 친구 코드 ' + Friends.show(Friends.code) : ''))));
       const sw = btn('', 'sw', () => { S.bots = !S.bots; draw(); }); sw.setAttribute('role', 'switch'); sw.setAttribute('aria-checked', S.bots); sw.setAttribute('aria-label', '빈자리를 봇으로 채우기');
       line('빈자리를 봇으로 채우기', who.length ? '다음 판부터' : '', sw);
-    } else line(h ? clean(h.s.nm) + '의 방' : '연결하는 중', want ? '이번 판 끝나고' : '');
+    } else { line(h ? clean(h.s.nm) + '의 방' : '연결하는 중', want ? '이번 판 끝나고' : ''); seatRows(); }
     /* 방을 닫으면 함께 치던 친구의 판도 끝난다: 친구가 있으면 한 번 더 묻는다 */
     el.main.appendChild(btn(S.role !== 'host' ? '방에서 나가기' : sure === 'bye' ? '한 번 더 누르면 닫힘' : '방 닫기', 'btn', () => {
       clearTimeout(sureT); if (who.length && sure !== 'bye') { sure = 'bye'; sureT = setTimeout(() => { sure = ''; draw(); }, 5000); return draw(); }
       sure = ''; Net.leave(); panel(false);
     }));
     if (net) friendRows(true);
-    el.msg.textContent = sure === 'bye' ? '친구 판도 함께 끝남' : note || (Net.mode !== 'std' ? MODES[Net.mode] + ' · ' + MODE_NOTE[Net.mode] + ' · ' : '') + (S.role === 'host' ? (S.cap || P3D.seats.length) + '명 · ' : '') + '시작 2,000칩 · 차례 45초 · 내 칩은 그대로';
+    el.msg.textContent = sure === 'bye' ? '친구 판도 함께 끝남' : note || lobbyNote() || (Net.mode !== 'std' ? MODES[Net.mode] + ' · ' + MODE_NOTE[Net.mode] + ' · ' : '') + (S.role === 'host' ? (S.cap || P3D.seats.length) + '명 · ' : '') + '시작 2,000칩 · 차례 45초 · 내 칩은 그대로';
     return;
   }
   if (!lobby && cloud()) { onlineRows(); friendRows(false); el.msg.textContent = note || '코드를 친구에게 알려 주기'; return; }
@@ -614,6 +632,28 @@ function draw() {
   el.main.appendChild(btn(sure === 'new' ? '폴드하고 방 만들기' : app ? '가까이 방 만들기' : '방 만들기', rooms.length || app ? 'btn' : 'btn next', () => move('new', () => setup(() => start('host', rid())))));
   if (net && cloud()) friendRows(false);
   el.msg.textContent = sure ? '한 번 더 누르면 폴드' : note || (net ? '친구에게 코드 알려 주기' : app ? '멀리 있는 친구는 온라인 방 · 옆에 있으면 가까이' : Net.way === 'near' ? '가까이: 와이파이 또는 블루투스 켜기' : '친구에게 이 페이지 공유');
+}
+/* 방 안의 자리 그림: 위에서 본 테이블. 친구는 빈자리를 눌러 앉고(제 자리를 다시 누르면 대기), 안 누른 사람은 대기 줄에 뜬다 */
+function seatRows() {
+  const L = lobbyOf(); if (!L) return;
+  const me = S.chan.me(), host = S.role === 'host', hp = host ? null : hostPeer(), nameOf = {}; for (const p of mates()) nameOf[p.peer] = clean(p.s.nm);
+  const by = {}; for (const [k, p] of L.s) by[k] = p; const mine = host ? L.h : (L.s.find(x => x[1] === me) || [-1])[0];
+  const m = mk('div', 'seatmap'); m.setAttribute('role', 'group'); m.setAttribute('aria-label', '자리'); m.append(mk('div', 'felt'), mk('span', 'dl', '딜러'));
+  P3D.PLACES[L.n].forEach((pl, k) => {
+    const a = pl.angle * Math.PI / 180, who = k === L.h ? (host ? '나' : hp ? clean(hp.s.nm) : '방장') : by[k] ? (by[k] === me ? '나' : nameOf[by[k]] || '친구') : '', b = mk('button'), t = mk('span', '', who || '앉기'), no = mk('small', '', String(P3D.seatNo(k, L.n)));
+    b.type = 'button'; if (who && who !== '나' && who !== '방장' && who !== '친구') t.dataset.raw = '1'; b.append(t, no); b.setAttribute('aria-pressed', k === mine); b.classList.toggle('free', !who);
+    b.disabled = host || (!!who && k !== mine); b.style.left = (50 + Math.cos(a) * 41) + '%'; b.style.top = (50 + Math.sin(a) * 38) + '%';
+    b.onclick = () => { try { send({ t: 'c', k: k === mine ? -1 : k }); } catch (e) {} };
+    m.appendChild(b);
+  });
+  el.main.appendChild(m);
+  const wait = mates().filter(p => p.s.r === 'g' && !L.s.some(x => x[1] === p.peer)).map(p => p.peer === me ? '나' : clean(p.s.nm));
+  if (wait.length) { const r = mk('div', 'row'), l = mk('span', 'lb', '대기'), v = mk('small', '', wait.join(', ')); v.dataset.raw = '1'; l.appendChild(v); r.appendChild(l); el.main.appendChild(r); }
+}
+function lobbyNote() {
+  const L = S && !S.ended ? lobbyOf() : null; if (!L) return '';
+  if (S.role === 'host') return L.g ? '' : '친구가 자리를 고르면 게임 시작';
+  const sat = L.s.some(x => x[1] === S.chan.me()); return !sat ? '자리를 눌러 앉기 · 안 누르면 대기' : L.g ? '' : '방장이 시작하면 게임 시작';
 }
 /* 친구: 온 초대 → 친구 목록(접속 · 방 · 초대/참가) → 나를 추가한 사람 · 같이 친 사람 → 내 코드와 코드로 추가. inRoom = 내가 온라인 방에 있다 */
 function friendRows(inRoom) {
