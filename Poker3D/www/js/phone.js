@@ -418,7 +418,7 @@ function open(id, arg) {
 function close(now) {
   if (!box) { if (now === true && landing) landing(); return; }
   const p = box, a = cur, g = page; if (landing) landing(); if (leaving) leaving(); clearInterval(ticker); clearTimeout(late); hidePop(); box = null; document.body.classList.remove('phone');
-  cur = page = null; lastApp = a ? a.id : ''; if (a && a.close) guard(a.close);
+  cur = page = null; lastApp = a && !a.jump ? a.id : ''; if (a && a.close) guard(a.close);
   const end = () => { if (a && a.gone) guard(a.gone); if (g) g.remove(); p.hidden = true; };
   if (now === true) end(); else fly(false, end);
   const f = focus0; focus0 = null; if (p.contains(document.activeElement)) document.activeElement.blur(); if (f && f !== document.body && f.isConnected && f.focus && document.body.classList.contains('keys')) f.focus({ preventScroll: true });
@@ -600,7 +600,7 @@ window.Phone = {
   _dbg: { SPOT, SIZE, search, blocks, score, sight, seen, inset, quad, hit, wake, get ph() { return ph; }, get spot() { return spot; }, get pocket() { return pocket; }, get lit() { return lit; }, settle },
 };
 /* 위쪽 단추에서 옮겨 온 것들: 누르면 폰을 내려놓고 그 창을 연다 */
-const jump = (id, name, tint, order, d, run, more) => Object.assign({ id, name, tint, order, icon: svg(d), open() { setTimeout(() => { close(true); run(); }, 0); } }, more);
+const jump = (id, name, tint, order, d, run, more) => Object.assign({ id, name, tint, order, icon: svg(d), jump: true, open() { setTimeout(() => { close(true); run(); }, 0); } }, more);
 const help = jump('help', '도움말', '#6b5a8a', 80, '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.5a2.5 2.5 0 1 1 3.6 2.3c-.8.5-1.2 1-1.2 1.9"/><path d="M12 16.6h.01" stroke-width="2.4"/>', () => App.open('coach'));
 const party = jump('party', '친구방', '#2f6f8f', 20, '<circle cx="8.5" cy="9" r="3"/><circle cx="16.5" cy="10" r="2.4"/><path d="M3 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><path d="M15 14.6c2.6-.3 4.8 1.200 5.600 4"/>', () => Net.panel(), { locked: () => Game.tourney.on ? '토너먼트 끝난 뒤에 가능' : '' });
 for (const a of [settings, record, music, wallet, help, party]) Phone.add(a);
