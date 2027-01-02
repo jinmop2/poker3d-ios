@@ -1372,9 +1372,9 @@ function humanAction(p) {
     updateHUD();
   });
 }
-/* 생각할 시간(TDA 의 클락: 25초 + 5초 카운트다운 = 30초). 넘기면 체크할 수 있으면 체크, 아니면 패가 죽는다(폴드).
+/* 생각할 시간(TDA 의 클락: 20초 + 딜러가 세는 10초 카운트다운 = 30초). 넘기면 체크할 수 있으면 체크, 아니면 패가 죽는다(폴드).
  * 손의 일이라 실제 시간으로 센다. 혼자 치는 판에서는 화면을 떠나 있는 동안 멈춘다 */
-const SHOT = 30, COUNT = 5;
+const SHOT = 30, COUNT = 10;
 function shotClock(Lg) {
   let left = SHOT, t = 0, el = ui.shot;
   if (!el) { el = ui.shot = document.createElement('div'); el.id = 'shot'; el.hidden = true; el.setAttribute('aria-hidden', 'true'); el.innerHTML = '<i></i><b></b>'; ui.hud.appendChild(el); }
@@ -1388,7 +1388,7 @@ function shotClock(Lg) {
     if (Net.on || !document.hidden && !document.body.dataset.sheet) {      // 혼자 치는 판: 화면을 떠났거나 설정·기록·도움말을 펴 둔 동안에는 멈춘다
       left--; show();
       if (left === COUNT) live('남은 시간 ' + COUNT + '초.');
-      if (left <= COUNT && left > 0) { Sfx.play('tick', { gain: 0.5 }); try { if (navigator.vibrate && !P3D.reduced) navigator.vibrate(12); } catch (e) {} }
+      if (left <= COUNT && left > 0) { Dealer.say(String(left), 900); Sfx.play('tick', { gain: 0.5 }); try { if (navigator.vibrate && !P3D.reduced) navigator.vibrate(12); } catch (e) {} }
       if (left <= 0) {
         const a = { type: Lg.toCall > 0 ? 'fold' : 'check' };
         logLine('시간 초과 · ' + (a.type === 'fold' ? '폴드' : '체크'), 'me'); toast('시간 초과 · ' + (a.type === 'fold' ? '폴드' : '체크'));

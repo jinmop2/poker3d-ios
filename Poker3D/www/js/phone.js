@@ -187,11 +187,11 @@ function paint(card) {
   const cut = (t, w) => { t = String(t || ''); while (t.length > 1 && g.measureText(t).width > w) t = t.replace(/…$/, '').slice(0, -1) + '…'; return t; };
   g.save(); g.fillStyle = '#000'; g.fillRect(0, 0, SW, SH); box(10, 10, SW - 20, SH - 20, 44); g.clip();
   const b = g.createLinearGradient(0, 0, 0, SH); b.addColorStop(0, '#0b2018'); b.addColorStop(0.6, '#0f3022'); b.addColorStop(1, '#091a13'); g.fillStyle = b; g.fillRect(0, 0, SW, SH);
-  g.beginPath(); g.ellipse(SW / 2, SH + 90, 300, 250, 0, 0, 7); g.fillStyle = '#17603f'; g.fill(); g.lineWidth = 4; g.strokeStyle = '#d6a94a'; g.stroke();
+  g.beginPath(); g.ellipse(SW / 2, SH + 90, 300, 250, 0, 0, 7); g.fillStyle = '#17603f'; g.fill(); g.lineWidth = 4; g.strokeStyle = '#f3ecdd'; g.stroke();
   g.fillStyle = '#000'; g.beginPath(); g.arc(SW / 2, 38, 11, 0, 7); g.fill();
   g.textAlign = 'center'; g.fillStyle = '#f7f1e4'; g.font = '600 124px ' + FONT; g.fillText(I18n.t(clock(d)), SW / 2, 212); g.font = '500 34px ' + FONT; g.fillStyle = '#d8d0c0'; g.fillText(day(d), SW / 2, 268);
   if (card) {
-    box(26, 316, SW - 52, 148, 28); g.fillStyle = card.hot ? '#d6a94a' : '#2b2622'; g.fill(); g.textAlign = 'left'; g.fillStyle = card.hot ? '#1b1512' : '#f3ecdd';
+    box(26, 316, SW - 52, 148, 28); g.fillStyle = card.hot ? '#f3ecdd' : '#2b2622'; g.fill(); g.textAlign = 'left'; g.fillStyle = card.hot ? '#1b1512' : '#f3ecdd';
     g.font = '600 38px ' + FONT; g.fillText(I18n.t(cut(card.t, SW - 100)), 50, 378); g.font = '500 33px ' + FONT; if (!card.hot) g.fillStyle = '#c9c0b0'; g.fillText(cut(card.s, SW - 100), 50, 432);
   }
   box(SW / 2 - 62, SH - 34, 124, 7, 3.5); g.fillStyle = 'rgba(247,241,228,.8)'; g.fill(); g.restore(); scr.tex.needsUpdate = true;
@@ -277,7 +277,7 @@ P3D.canvas.addEventListener('click', e => { if (atCage && !box && hit(e.clientX,
 /* ───────────── 화면 속 폰 ───────────── */
 css(`#scene.ph-over{cursor:pointer}
 #phone{position:fixed;inset:0;z-index:7;outline:0;color:var(--ph-ink);font:400 15px/1.4 var(--body);
-  --ph-bg:#16110e;--ph-card:#231b17;--ph-ink:#f3ecdd;--ph-sub:#a39a8b;--ph-line:rgba(243,236,221,.12);--ph-accent:#d6a94a}
+  --ph-bg:#16110e;--ph-card:#231b17;--ph-ink:#f3ecdd;--ph-sub:#a39a8b;--ph-line:rgba(243,236,221,.12);--ph-accent:#f3ecdd}
 .ph-dim{position:absolute;inset:0;background:rgba(8,6,5,.6)}
 .ph-body{position:absolute;inset:calc(var(--st) + 8px) calc(var(--sr) + 8px) max(8px,calc(var(--sb) - 12px)) calc(var(--sl) + 8px);margin:auto;max-width:392px;max-height:820px;padding:9px;border-radius:47px;display:flex;transform-origin:0 0;
   background:linear-gradient(150deg,#6d6963,#35322f 22%,#262422 60%,#5a5650) padding-box;box-shadow:0 8px 22px rgba(0,0,0,.55)}
@@ -285,7 +285,7 @@ css(`#scene.ph-over{cursor:pointer}
 .ph-body::before{right:-3px;top:23%;height:64px;border-radius:0 3px 3px 0}
 .ph-body::after{left:-3px;top:19%;height:92px;border-radius:3px 0 0 3px}
 .ph-scr{position:relative;z-index:1;flex:1;min-width:0;border-radius:39px;overflow:hidden;overflow:clip;background:var(--ph-bg);display:flex;flex-direction:column;box-shadow:0 0 0 6.5px #050505}
-.ph-wall{position:absolute;inset:0;background:radial-gradient(150% 62% at 50% 116%,#1a6a46 0,#17603f 42%,#124c32 66.4%,#d6a94a 66.8%,#b98d38 67.5%,#33231a 68%,#241811 79%,rgba(20,14,10,0) 79.4%),radial-gradient(90% 50% at 50% 0,rgba(214,169,74,.13),transparent),linear-gradient(#0c1d16,#10281d 55%,#0d2018)}
+.ph-wall{position:absolute;inset:0;background:radial-gradient(150% 62% at 50% 116%,#1a6a46 0,#17603f 42%,#124c32 66.4%,#f3ecdd 66.8%,#b98d38 67.5%,#33231a 68%,#241811 79%,rgba(20,14,10,0) 79.4%),radial-gradient(90% 50% at 50% 0,rgba(243,236,221,.13),transparent),linear-gradient(#0c1d16,#10281d 55%,#0d2018)}
 .ph-st{position:relative;z-index:3;flex:none;height:32px;padding:7px 24px 0 27px;display:flex;align-items:center;justify-content:space-between;font-size:14px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums;pointer-events:none}
 .ph-st span{display:flex;align-items:center;gap:5px;font-size:11px}
 .ph-st svg{height:11px;width:auto;fill:currentColor}
@@ -324,7 +324,7 @@ css(`#scene.ph-over{cursor:pointer}
 .ph-pop i{flex:none;width:42px;height:42px;border-radius:12px}.ph-pop i svg{width:23px;height:23px}
 .ph-pop span{flex:1;min-width:0}.ph-pop b,.ph-pop small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ph-pop b{font-size:14px;font-weight:600}.ph-pop small{font-size:13.5px;color:#d3cabb}
 #phBand{position:fixed;z-index:8;top:calc(var(--st) + 6px);right:calc(var(--sr) + 8px);width:min(386px,calc(100% - 16px));color:#f3ecdd}
-#phBand .ph-pop{width:100%;min-height:56px;padding:6px 14px 6px 8px;border:1px solid rgba(214,169,74,.45);border-radius:18px;background:#251d18;color:inherit;font:400 14px/1.35 var(--body);display:flex;align-items:center;gap:11px;text-align:left;cursor:pointer}
+#phBand .ph-pop{width:100%;min-height:56px;padding:6px 14px 6px 8px;border:1px solid rgba(243,236,221,.45);border-radius:18px;background:#251d18;color:inherit;font:400 14px/1.35 var(--body);display:flex;align-items:center;gap:11px;text-align:left;cursor:pointer}
 .ph-tip{position:absolute;z-index:6;left:50%;bottom:112px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 40px);padding:10px 16px;border-radius:16px;background:#f3ecdd;color:#1b1512;font-size:14px;line-height:1.4;text-align:center;pointer-events:none}
 .ph-off{position:absolute;z-index:9;inset:0;background:#040404;pointer-events:none;opacity:0}
 /* 가로 휴대폰: 폰도 눕혀 든다. 상태 줄은 제목 줄 오른쪽에, 홈은 왼쪽 시계 · 오른쪽 앱 */
@@ -550,7 +550,7 @@ const record = {
 
 /* 음악 */
 css(`.ph-mus{align-items:center;text-align:center;gap:6px}
-.ph-disc{flex:0 1 210px;aspect-ratio:1;min-height:96px;border-radius:50%;margin:14px auto 12px;background:radial-gradient(circle,#0c0a09 0 3.4%,#d6a94a 3.6% 6%,#17603f 6.4% 17%,#d6a94a 17.4% 18.4%,transparent 18.8%),conic-gradient(from 30deg,rgba(255,248,234,.17),transparent 11% 38%,rgba(255,248,234,.12) 50%,transparent 61% 88%,rgba(255,248,234,.17)),repeating-radial-gradient(circle,#1a1715 0 2px,#0f0d0c 2px 4px);animation:phdisc 7s linear infinite paused}
+.ph-disc{flex:0 1 210px;aspect-ratio:1;min-height:96px;border-radius:50%;margin:14px auto 12px;background:radial-gradient(circle,#0c0a09 0 3.4%,#f3ecdd 3.6% 6%,#17603f 6.4% 17%,#f3ecdd 17.4% 18.4%,transparent 18.8%),conic-gradient(from 30deg,rgba(255,248,234,.17),transparent 11% 38%,rgba(255,248,234,.12) 50%,transparent 61% 88%,rgba(255,248,234,.17)),repeating-radial-gradient(circle,#1a1715 0 2px,#0f0d0c 2px 4px);animation:phdisc 7s linear infinite paused}
 .ph-disc.on{animation-play-state:running}@keyframes phdisc{to{transform:rotate(1turn)}}body.reduced .ph-disc{animation:none}
 .ph-mus h3{margin:0;font:700 20px/1.3 var(--display)}.ph-mus h3+p{margin:0;color:var(--ph-sub);font-size:14px;min-height:20px}
 .ph-ctl{display:flex;gap:10px;justify-content:center;margin:12px 0 4px;width:100%}
@@ -572,7 +572,7 @@ const music = {
 };
 
 /* 지갑(읽기만) */
-css(`.ph-card{position:relative;flex:none;overflow:hidden;border-radius:20px;padding:18px 20px;margin:4px 0 12px;background:radial-gradient(120% 130% at 100% 0,rgba(214,169,74,.3),transparent 55%),linear-gradient(150deg,#1d6b48,#0f3f2a);color:#fff8ea}
+css(`.ph-card{position:relative;flex:none;overflow:hidden;border-radius:20px;padding:18px 20px;margin:4px 0 12px;background:radial-gradient(120% 130% at 100% 0,rgba(243,236,221,.3),transparent 55%),linear-gradient(150deg,#1d6b48,#0f3f2a);color:#fff8ea}
 .ph-card small{display:block;font-size:13px;color:#d5e2d6}.ph-card b{display:block;margin-top:4px;font:700 32px/1.15 var(--display);font-variant-numeric:tabular-nums}.ph-card svg{position:absolute;right:-10px;bottom:-16px;width:104px;height:104px;fill:rgba(255,248,234,.1)}
 @media (max-height:500px){.ph-duo{display:grid!important;grid-template:auto 1fr/minmax(0,1fr) minmax(0,1.15fr);gap:0 22px;align-items:start}.ph-duo .ph-list{grid-row:1/3;grid-column:2}.ph-list div{padding:9px 2px}.ph-duo .ph-note{margin:0;padding-top:4px}}`);
 /* 돈의 지금 모습. chips = 지갑에서 산 칩만(토너먼트 칩은 돈이 아니다) */
