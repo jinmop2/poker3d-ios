@@ -618,7 +618,7 @@ body.blook #scene.zoomable{cursor:zoom-out}
 
 /* ── 블랙잭 테이블 ── */
 #bjGo{width:auto;padding:0 12px;font-size:14px;white-space:nowrap}
-body:not(.cage) :is(#rowSeats,#rowChair){display:none}      /* 인원과 내 자리는 카운터에서만 고른다 */
+body:not(.cage) :is(#rowMode,#rowStake,#rowBlinds,#rowSeats,#rowChair){display:none}      /* 게임 방식·테이블·블라인드·인원·내 자리는 카운터에서만 고른다 */
 #bjGo[hidden],#tools #muteBtn,#tools #logBtn,#tools #helpBtn{display:none}      /* 기록·도움말은 폰 앱으로 옮겼다(단축키는 그대로) */
 #bjGo[aria-pressed="true"],#bjGo.armed{background:var(--brass);border-color:var(--brass);color:#1b1512}
 .tag.friend .nm span{color:var(--brass)}
@@ -851,7 +851,7 @@ html[lang=en] #member .rules li::before{content:"Art. " counter(jo)} html[lang=j
   <div class="tabs" role="tablist" aria-label="설정 종류"><button type="button" role="tab" id="tab-game" data-tab="game" aria-controls="pane-game" aria-selected="true">게임</button><button type="button" role="tab" id="tab-auto" data-tab="auto" aria-controls="pane-auto" aria-selected="false" tabindex="-1">오토</button><button type="button" role="tab" id="tab-view" data-tab="view" aria-controls="pane-view" aria-selected="false" tabindex="-1">화면</button><button type="button" role="tab" id="tab-sound" data-tab="sound" aria-controls="pane-sound" aria-selected="false" tabindex="-1">소리</button></div>
   <div class="body" role="tabpanel" id="pane-game" aria-labelledby="tab-game">
     <div class="rows">
-      <div class="row col"><span class="lb" id="lMode">게임 방식<small>토너먼트 참가비 1,000 · 5위까지 상금 · 빅 블라인드 앤티</small></span>
+      <div class="row col" id="rowMode"><span class="lb" id="lMode">게임 방식<small>토너먼트 참가비 1,000 · 5위까지 상금 · 빅 블라인드 앤티</small></span>
         <div class="seg" role="radiogroup" aria-labelledby="lMode" id="setMode">
           <button type="button" role="radio" data-v="cash" aria-checked="true">캐시 게임</button><button type="button" role="radio" data-v="tourney" aria-checked="false">토너먼트</button>
         </div></div>
