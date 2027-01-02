@@ -606,7 +606,7 @@ function draw() {
     if (S.role === 'host') {
       line('내가 연 방', who.length ? '함께: ' + who.join(', ') : '친구 없음'); seatRows();
       if (!S.go) el.main.appendChild(btn('게임 시작', 'btn next', () => { S.go = true; wake(); publish(); draw(); }));
-      if (net) codeLine(btn('보내기', 'btn', () => Cloud.share('일인칭 3D 포커 · 방 코드 ' + net.code + (fr() ? ' · 내 친구 코드 ' + Friends.show(Friends.code) : ''))));
+      if (net) codeLine(btn('보내기', 'btn', () => Cloud.share('3D Poker · 방 코드 ' + net.code + (fr() ? ' · 내 친구 코드 ' + Friends.show(Friends.code) : ''))));
       const sw = btn('', 'sw', () => { S.bots = !S.bots; draw(); }); sw.setAttribute('role', 'switch'); sw.setAttribute('aria-checked', S.bots); sw.setAttribute('aria-label', '빈자리를 봇으로 채우기');
       line('빈자리를 봇으로 채우기', who.length ? '다음 판부터' : '', sw);
     } else { line(h ? clean(h.s.nm) + '의 방' : '연결하는 중', want ? '이번 판 끝나고' : ''); seatRows(); }
@@ -676,7 +676,7 @@ function friendRows(inRoom) {
   for (const a of F.recent) row(a.n, '같이 친 사람', btn('친구 추가', 'btn', () => F.add(a.c, a.n)), 'fr');
   if (inRoom && !el.more) { el.main.appendChild(btn('친구 추가 · 내 코드', 'btn', () => { el.more = true; el.key = ''; draw(); })); return; }
   el.main.appendChild(mk('h3', 'sub', '친구 추가'));
-  row('내 코드 ', '', btn('보내기', 'btn', () => Cloud.share('일인칭 3D 포커 · 내 친구 코드 ' + F.show(F.code))), 'code fc').firstChild.appendChild(mk('b', '', F.show(F.code)));
+  row('내 코드 ', '', btn('보내기', 'btn', () => Cloud.share('3D Poker · 내 친구 코드 ' + F.show(F.code))), 'code fc').firstChild.appendChild(mk('b', '', F.show(F.code)));
   if (!el.fcode) {
     el.fcode = mk('input', 'code'); el.fcode.type = 'text'; el.fcode.maxLength = 40; el.fcode.autocomplete = 'off'; el.fcode.autocapitalize = 'off'; el.fcode.spellcheck = false; el.fcode.placeholder = '닉네임 또는 친구 코드'; el.fcode.setAttribute('aria-label', '닉네임 또는 친구 코드');
     el.fcode.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') el.fcode.blur(); });

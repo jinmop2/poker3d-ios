@@ -1,0 +1,23 @@
+# store/ 의 앱 이름·설명을 App Store Connect 에 적는다.
+name: Store
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  store:
+    runs-on: macos-26
+    timeout-minutes: 10
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      TEAM_ID: ${{ secrets.TEAM_ID }}
+      BUNDLE_ID: ${{ secrets.BUNDLE_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          source .github/scripts/env.sh
+          KEY="$RUNNER_TEMP/key.p8"; trap 'rm -f "$KEY"' EXIT
+          python3 .github/scripts/key.py "$KEY"
+          python3 .github/scripts/store.py "$KEY"
